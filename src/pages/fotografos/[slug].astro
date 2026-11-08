@@ -16,6 +16,11 @@ export async function getStaticPaths() {
 
 const { photographer } = Astro.props;
 const { Content } = await render(photographer);
+
+// Check if photographer is active
+if (!photographer.data.active) {
+  return Astro.redirect('/404', 301);
+}
 ---
 
 <Layout title={photographer.data.name}>
