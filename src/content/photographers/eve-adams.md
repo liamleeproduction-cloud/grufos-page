@@ -3,6 +3,7 @@ name: "Olivier Flambert"
 image: "https://picsum.photos/id/243/200/300"
 uniqueId: "eve-adams"
 location: "Sydney, Australia"
+active: true
 social:
   twitter: "https://twitter.com/eveadams"
   instagram: "https://instagram.com/eveadams"

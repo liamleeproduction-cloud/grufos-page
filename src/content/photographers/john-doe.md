@@ -3,6 +3,7 @@ name: "John Doe"
 image: "https://picsum.photos/id/237/200/300"
 uniqueId: "john-doe"
 location: "London, UK"
+active: true
 social:
   twitter: "https://twitter.com/johndoe"
   instagram: "https://instagram.com/johndoe"

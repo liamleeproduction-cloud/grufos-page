@@ -2,6 +2,7 @@
 name: "Alice Smith"
 image: "https://picsum.photos/id/239/200/300"
 uniqueId: "alice-smith"
+active: true
 location: "Paris, France"
 social:
   twitter: "https://twitter.com/alicesmith"

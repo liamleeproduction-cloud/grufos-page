@@ -3,6 +3,7 @@ name: "Felix Sepulveda"
 image: "https://picsum.photos/id/241/200/300"
 uniqueId: "charlie-brown"
 location: "Tokyo, Japan"
+active: true
 social:
   twitter: "https://twitter.com/charliebrown"
   instagram: "https://instagram.com/charliebrown"

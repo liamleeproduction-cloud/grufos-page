@@ -6,6 +6,7 @@ const photographersCollection = defineCollection({
   schema: z.object({
     name: z.string(),
     image: z.string(),
+    active: z.boolean(),
     uniqueId: z.string(),
     location: z.string().optional(),
     social: z.object({

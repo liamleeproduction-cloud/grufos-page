@@ -2,6 +2,7 @@
 name: "Fausto Ortiz"
 image: "https://picsum.photos/id/242/200/300"
 uniqueId: "diana-prince"
+active: true
 location: "Rome, Italy"
 social:
   twitter: "https://twitter.com/dianaprince"

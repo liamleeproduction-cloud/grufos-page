@@ -3,6 +3,7 @@ name: "Jane Doe"
 image: "https://picsum.photos/id/238/200/300"
 uniqueId: "jane-doe"
 location: "New York, USA"
+active: true
 social:
   twitter: "https://twitter.com/janedoe"
   instagram: "https://instagram.com/janedoe"

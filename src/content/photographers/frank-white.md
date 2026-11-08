@@ -3,6 +3,7 @@ name: "Frank White"
 image: "https://picsum.photos/id/244/200/300"
 uniqueId: "frank-white"
 location: "Rio, Brazil"
+active: true
 social:
   twitter: "https://twitter.com/frankwhite"
   instagram: "https://instagram.com/frankwhite"

@@ -3,6 +3,7 @@ name: "Bob Johnson"
 image: "https://picsum.photos/id/240/200/300"
 uniqueId: "bob-johnson"
 location: "Berlin, Germany"
+active: true
 social:
   twitter: "https://twitter.com/bobjohnson"
   instagram: "https://instagram.com/bobjohnson"
