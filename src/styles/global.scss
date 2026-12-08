@@ -34,6 +34,59 @@ body {
   overflow-x: hidden;
 }
 
+/* Google Translate: hide its banner/tooltip UI, we only keep our own switcher */
+body > .skiptranslate,
+body > iframe.skiptranslate,
+.goog-te-banner-frame,
+iframe.goog-te-banner-frame,
+.goog-te-banner-frame.skiptranslate,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+iframe.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-ORHb,
+.goog-te-balloon-frame,
+#goog-gt-tt,
+.VIpgJd-yAWNEb-L7lbkb,
+.goog-te-spinner-pos,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+.VIpgJd-ZVi9od-aZ2wEe-OiiCO,
+.goog-logo-link,
+.VIpgJd-ZVi9od-l4eHX-hSRGPd,
+.goog-te-gadget span {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  width: 0 !important;
+  overflow: hidden !important;
+}
+
+.goog-te-gadget {
+  color: transparent !important;
+  font-size: 0 !important;
+}
+
+.goog-text-highlight,
+.VIpgJd-yAWNEb-VIpgJd-fmcmS-sn54Q {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+font font {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Google Translate shifts the body down by default — cancel that */
+html,
+body {
+  top: 0 !important;
+  margin-top: 0 !important;
+}
+
+body {
+  position: static !important;
+}
+
 ::selection {
   background: rgba(255, 255, 255, 0.2);
   color: #fff;

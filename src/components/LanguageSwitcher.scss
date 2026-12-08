@@ -1,0 +1,88 @@
+.language-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  &__group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+  }
+
+  &__icon {
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted, #71717a);
+    flex-shrink: 0;
+  }
+
+  &__btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0.3rem 0.35rem;
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted, #71717a);
+    border-radius: 3px;
+    line-height: 1;
+    transition: color 0.2s ease, background-color 0.2s ease;
+
+    &:hover {
+      color: #ffffff;
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    &--active {
+      color: #ffffff;
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  &__sep {
+    color: rgba(255, 255, 255, 0.18);
+    font-size: 0.65rem;
+    user-select: none;
+  }
+
+  /* Variant used inside the mobile drawer */
+  &--mobile {
+    width: 100%;
+    justify-content: space-between;
+    padding: 1.25rem 1.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+
+    .language-switcher__label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted, #71717a);
+    }
+
+    .language-switcher__btn {
+      font-size: 0.78rem;
+      padding: 0.5rem 0.6rem;
+    }
+
+    .language-switcher__icon {
+      width: 16px;
+      height: 16px;
+    }
+  }
+}
+
+/* The Google Translate gadget itself stays out of sight — we only use its engine */
+#google_translate_element {
+  position: fixed !important;
+  top: -9999px !important;
+  left: -9999px !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

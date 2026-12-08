@@ -1,16 +1,18 @@
 ---
 import '../styles/components/Header.scss';
+import LanguageSwitcher from './LanguageSwitcher.tsx';
 import UserMenu from './UserMenu.tsx';
 import MobileNav from './MobileNav.tsx';
 ---
 <header class="header">
   <nav class="header__nav">
-    <a href="/" class="header__logo">GRUFOS</a>
+    <a href="/" class="header__logo" translate="no">GRUFOS</a>
 
     <!-- Desktop links (hidden on mobile ≤768px) -->
     <div class="header__links header__links--desktop">
       <a href="/fotografos" class="header__link">Fotógrafos</a>
       <a href="/acerca" class="header__link">Acerca</a>
+      <LanguageSwitcher client:load />
       <UserMenu client:load />
     </div>
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getStoredPhotographer, logoutPhotographer, subscribeToAuthChange, type PhotographerSession } from '../utils/auth';
+import LanguageSwitcher from './LanguageSwitcher';
 import './MobileNav.scss';
 
 const MobileNav: React.FC = () => {
@@ -82,7 +83,7 @@ const MobileNav: React.FC = () => {
       >
         {/* Header inside drawer */}
         <div className="mobile-nav__drawer-header">
-          <span className="mobile-nav__drawer-logo">GRUFOS</span>
+          <span className="mobile-nav__drawer-logo notranslate" translate="no">GRUFOS</span>
           <button
             type="button"
             className="mobile-nav__close"
@@ -108,6 +109,9 @@ const MobileNav: React.FC = () => {
             Acerca
           </a>
         </nav>
+
+        {/* Language switcher (Google Translate) */}
+        <LanguageSwitcher variant="mobile" />
 
         {/* Auth section */}
         <div className="mobile-nav__auth">
