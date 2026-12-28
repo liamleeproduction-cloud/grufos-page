@@ -19,6 +19,7 @@ import {
   getPhotosByPhotographer,
   deletePhoto,
 } from '../utils/photoService';
+import { describeFirebaseError } from '../utils/firebase';
 import { fetchImageBlob } from '../utils/imageToWebp';
 import './ProfileEditor.scss';
 // Quill CSS — loaded globally so styles apply even after lazy load
@@ -202,7 +203,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
         console.error('Error uploading avatar:', err);
         setNotification({
           type: 'error',
-          message: `No se pudo subir la foto de perfil: ${err instanceof Error ? err.message : 'error desconocido'}`,
+          message: `No se pudo subir la foto de perfil: ${describeFirebaseError(err)}`,
         });
         return;
       } finally {
@@ -271,7 +272,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
       console.error('Error uploading photo:', err);
       setNotification({
         type: 'error',
-        message: `No se pudo subir la imagen: ${err instanceof Error ? err.message : 'error desconocido'}`,
+        message: `No se pudo subir la imagen: ${describeFirebaseError(err)}`,
       });
       return;
     } finally {
@@ -307,7 +308,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
         await deletePhoto(photo);
       } catch (err) {
         console.error('Error deleting photo:', err);
-        setNotification({ type: 'error', message: 'No se pudo eliminar la imagen de Firebase.' });
+        setNotification({ type: 'error', message: `No se pudo eliminar la imagen de Firebase: ${describeFirebaseError(err)}` });
         return;
       }
     } else {

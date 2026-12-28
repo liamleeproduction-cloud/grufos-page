@@ -43,7 +43,10 @@ async function convertAndUpload(source: Blob, storagePath: string, maxWidth: num
 }
 
 function newPhotoId(): string {
-  return `up-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+  // crypto.randomUUID is missing on plain-HTTP LAN origins (dev:host).
+  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  const rand = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `up-${Date.now().toString(36)}-${rand}`;
 }
 
 /** Converts the image to WebP, stores it in Firebase Storage and records it in Firestore `photos`. */
@@ -58,7 +61,7 @@ export async function uploadPhoto(source: Blob, meta: NewPhotoMeta): Promise<Cus
     photographer: meta.photographer,
     photographerId: meta.photographerId,
     category: meta.category,
-    year: meta.year,
+    year: Math.trunc(meta.year),
     featured: meta.featured ?? false,
     image: uploaded.url,
     storagePath,

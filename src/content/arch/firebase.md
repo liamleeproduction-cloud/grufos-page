@@ -293,8 +293,8 @@ with `PUBLIC_FIREBASE_*` env vars.
   `photos/{photographerId}/up-*.webp` and `photographers/{id}/avatar.webp`. Seeded images can
   only be changed by the migration script (admin SDK).
 
-Deploy them with `firebase deploy --only firestore:rules,storage`. Cloud Storage and the
-Anonymous sign-in provider must be enabled in the Firebase console.
+Enable Cloud Storage in the Firebase console first, then run `npm run deploy:firebase` to
+enable the Anonymous sign-in provider and deploy the Firestore and Storage rules.
 
 **Limitation:** the photographer login is still a localStorage session, so any visitor can get
 an anonymous Firebase user. The rules cannot yet restrict photographers to their own photos;

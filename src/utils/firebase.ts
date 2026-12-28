@@ -36,6 +36,10 @@ export function getFirebase(): FirebaseServices {
   const storage = getStorage(app);
   const auth = getAuth(app);
 
+  // Fail in a reasonable time instead of retrying for minutes when Storage is unreachable.
+  storage.maxUploadRetryTime = 30_000;
+  storage.maxOperationRetryTime = 30_000;
+
   if (useEmulators) {
     connectFirestoreEmulator(db, emulatorHost, 8080);
     connectStorageEmulator(storage, emulatorHost, 9199);
@@ -63,4 +67,28 @@ export function ensureAuth(): Promise<User> {
       });
   }
   return signInPromise;
+}
+
+/** Turns Firebase setup and permission errors into a readable message. */
+export function describeFirebaseError(err: unknown): string {
+  const code = (err as { code?: string } | null)?.code;
+  switch (code) {
+    case 'auth/admin-restricted-operation':
+    case 'auth/operation-not-allowed':
+    case 'auth/configuration-not-found':
+      return 'el acceso anónimo de Firebase Auth no está activado.';
+    case 'permission-denied':
+      return 'Firestore rechazó la operación. Revisa que las reglas de Firestore estén desplegadas.';
+    case 'storage/unauthorized':
+      return 'Firebase Storage rechazó la operación. Revisa que las reglas de Storage estén desplegadas.';
+    case 'storage/bucket-not-found':
+    case 'storage/project-not-found':
+    case 'storage/object-not-found':
+      return 'Firebase Storage no está configurado en este proyecto.';
+    case 'storage/retry-limit-exceeded':
+    case 'unavailable':
+      return 'no se pudo conectar con Firebase. Inténtalo de nuevo.';
+    default:
+      return err instanceof Error ? err.message : 'error desconocido';
+  }
 }
