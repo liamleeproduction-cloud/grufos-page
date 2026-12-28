@@ -209,7 +209,9 @@ export const LoginForm: React.FC = () => {
             className="login-card__btn login-card__btn--primary login-card__btn--block"
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
+            <span key={isSubmitting ? 'busy' : 'idle'}>
+              {isSubmitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
+            </span>
           </button>
         </form>
       </div>
