@@ -1,13 +1,16 @@
-import { PhotographerUser, PhotographerSession } from './auth';
-import { PhotographerProfileData, CustomPhoto } from './profileStorage';
+import type { PhotographerUser } from './auth';
+import type { CustomPhoto } from './profileStorage';
 
 // Firebase Firestore collections
 export interface FirebasePhotographer {
   id: string;
   name: string;
   image: string;
+  imagePath?: string;
   uniqueId: string;
   location?: string;
+  active?: boolean;
+  about?: string;
   social?: {
     twitter?: string;
     instagram?: string;
@@ -30,6 +33,18 @@ export interface FirebasePhoto {
   image: string;
   featured: boolean;
   createdAt: number;
+  storagePath?: string;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+  contentType?: 'image/webp';
+  source?: 'seed' | 'upload';
+}
+
+export interface FirebaseCategory {
+  name: string;
+  slug: string;
+  description: string;
 }
 
 export interface FirebaseUser {
@@ -44,7 +59,9 @@ export interface FirebaseUser {
 }
 
 // Mappers from localStorage to Firebase types
-export function mapPhotographerToFirebase(photographer: PhotographerUser): FirebasePhotographer {
+export function mapPhotographerToFirebase(
+  photographer: PhotographerUser & { social?: FirebasePhotographer['social'] },
+): FirebasePhotographer {
   return {
     id: photographer.uniqueId,
     name: photographer.name,
@@ -75,6 +92,7 @@ export function mapFirebaseToPhotographer(firebasePhotographer: FirebasePhotogra
   return {
     uniqueId: firebasePhotographer.uniqueId,
     name: firebasePhotographer.name,
+    email: firebasePhotographer.social?.email ?? '',
     image: firebasePhotographer.image,
     location: firebasePhotographer.location,
   };
@@ -91,5 +109,7 @@ export function mapFirebaseToPhoto(firebasePhoto: FirebasePhoto): CustomPhoto {
     image: firebasePhoto.image,
     featured: firebasePhoto.featured,
     createdAt: firebasePhoto.createdAt,
+    storagePath: firebasePhoto.storagePath,
+    source: firebasePhoto.source,
   };
 }

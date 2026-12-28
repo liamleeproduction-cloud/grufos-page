@@ -8,7 +8,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "process-images": "node process-images.mjs"
+    "process-images": "node process-images.mjs",
+    "migrate:firebase": "node scripts/migrate-to-firebase.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.11",
@@ -26,11 +27,17 @@
     "yet-another-react-lightbox": "^3.33.3"
   },
   "devDependencies": {
+<<<<<<< HEAD
     "sass": "^2.3.0"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,
     "@firebase/util@1.15.4": true,
     "protobufjs@7.6.6": true
+=======
+    "firebase-admin": "^14.7.0",
+    "gray-matter": "^4.0.3",
+    "sass": "^1.107.0"
+>>>>>>> origin/cursor/firebase-webp-photos-de05
   }
 }

@@ -212,75 +212,104 @@ export default defineConfig({
 - Reduces image size by ~30-50% compared to original
 - Maintains visual quality with modern codecs
 
-## Firestore Structure (Recommended)
+## Firestore and Storage Structure
 
-If migrating from localStorage to Firestore, use this structure:
+Every image is stored in Firebase Storage as **WebP**. Each Firestore document keeps the
+metadata and the download URL that points at the image.
 
 ```
+storage:
+  photos/{photographerId}/{photoId}.webp      # seeded ids: 001..038, uploads: up-<time>-<rand>
+  photographers/{uniqueId}/avatar.webp
+
 collection: "photographers"
   doc: {uniqueId}
     fields: {
+      id, uniqueId: string,
       name: string,
-      image: string,
-      uniqueId: string,
-      location: string,
+      image: string,        # Storage download URL (WebP)
+      imagePath: string,    # Storage path of the avatar
+      location: string | null,
+      active: boolean,
       social: map,
-      createdAt: timestamp,
-      updatedAt: timestamp
+      about: string,        # Markdown body
+      createdAt, updatedAt: number (ms)
     }
 
 collection: "photos"
   doc: {photoId}
     fields: {
-      title: string,
-      photographer: string,
-      photographerId: string,
-      category: string,
+      id, title, photographer, photographerId, category: string,
       year: number,
-      image: string,
       featured: boolean,
-      createdAt: timestamp
+      image: string,        # Storage download URL (WebP)
+      storagePath: string,
+      width, height, sizeBytes: number,
+      contentType: "image/webp",
+      source: "seed" | "upload",
+      createdAt: number (ms)
     }
+
+collection: "categories"
+  doc: {slug}
+    fields: { name, slug, description: string }
 ```
 
-## Migration Path
+## Migrating the Markdown content
 
-1. **Start with localStorage** (current implementation)
-2. **Add Firebase Auth** for login/logout
-3. **Sync photographs** to Firestore using mapper functions
-4. **Enable real-time updates** with `onSnapshot()`
-5. **Migrate image hosting** to Firebase Storage
-6. **Update frontend** to use Firestore SDK directly
+`scripts/migrate-to-firebase.mjs` reads `src/content/{categories,photographers,photos}`,
+downloads each image, converts it to WebP with `sharp` (photos max 1920px wide, avatars
+max 800px, quality 82), uploads it to Storage and writes the Firestore documents.
+It is safe to re-run: images that already exist in Storage are reused unless `--force` is passed.
+
+```bash
+# Service account JSON from Firebase console > Project settings > Service accounts
+export FIREBASE_SERVICE_ACCOUNT="$(cat service-account.json)"
+npm run migrate:firebase -- --dry-run   # parse + convert only, no writes
+npm run migrate:firebase
+```
+
+## Uploading from the profile editor
+
+`/perfil` uploads go through `src/utils/photoService.ts`:
+
+1. `imageToWebp()` (`src/utils/imageToWebp.ts`) decodes the file in the browser and re-encodes
+   it with `canvas.toBlob(..., 'image/webp', 0.82)`, capped at 1920px wide (800px for avatars).
+   Image URLs are fetched first and converted the same way (the host must allow CORS).
+2. `ensureAuth()` signs the browser in anonymously, since the rules require a Firebase user.
+3. The WebP blob is uploaded to Storage, then a `photos/{id}` document is written with
+   the download URL and metadata. Deleting a photo removes both.
+
+Firebase is initialized lazily in `src/utils/firebase.ts`. The web config can be overridden
+with `PUBLIC_FIREBASE_*` env vars.
+
+## Security rules
+
+- `firestore.rules`: everyone can read `photos`, `photographers` and `categories`. Signed-in
+  users can create `photos` docs that pass field validation (`source == "upload"`,
+  `contentType == "image/webp"`, `storagePath` matching the id) and delete only uploaded ones.
+  Clients may only change a photographer's `image`/`imagePath`.
+- `storage.rules`: public read. Signed-in users can upload `image/webp` up to 5MB to
+  `photos/{photographerId}/up-*.webp` and `photographers/{id}/avatar.webp`. Seeded images can
+  only be changed by the migration script (admin SDK).
+
+Deploy them with `firebase deploy --only firestore:rules,storage`. Cloud Storage and the
+Anonymous sign-in provider must be enabled in the Firebase console.
+
+**Limitation:** the photographer login is still a localStorage session, so any visitor can get
+an anonymous Firebase user. The rules cannot yet restrict photographers to their own photos;
+that needs the login moved to Firebase Auth.
+
+## Local development with emulators
+
+```bash
+firebase emulators:start --only auth,firestore,storage
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 npm run migrate:firebase
+PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
+```
 
 ## Development Tips
 
-- Use `localStorage` for offline-first experience
-- Sync with Firebase when online
-- Use the mapper functions for consistent data transformation
-- Images are automatically optimized - no manual conversion needed
-- The `base: '/grufos-page/'` config is required for GitHub Pages deployment
-
-
-
-
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
-import { getAnalytics } from "firebase/analytics";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
-
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
-  apiKey: "AIzaSyClq2PMUJ2aWS0jXwJK7VU5X0tpMup5_Yw",
-  authDomain: "grufos-29e52.firebaseapp.com",
-  projectId: "grufos-29e52",
-  storageBucket: "grufos-29e52.firebasestorage.app",
-  messagingSenderId: "519086967675",
-  appId: "1:519086967675:web:f7bb61a67f104d0d2d4bde",
-  measurementId: "G-RY458QX72X"
-};
-
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
+- Profile text is still stored in `localStorage`; photos and avatars go to Firebase.
+- Public pages still read the Markdown collections at build time.
+- Use the mapper functions in `src/utils/firebase-types.ts` for consistent data transformation.

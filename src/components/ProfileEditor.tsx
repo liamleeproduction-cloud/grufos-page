@@ -9,10 +9,17 @@ import {
   getCustomProfile,
   saveCustomProfile,
   getCustomPhotos,
-  addCustomPhoto,
   removeCustomPhoto,
   type CustomPhoto,
 } from '../utils/profileStorage';
+import {
+  MAX_SOURCE_BYTES,
+  uploadPhoto,
+  uploadAvatar,
+  getPhotosByPhotographer,
+  deletePhoto,
+} from '../utils/photoService';
+import { fetchImageBlob } from '../utils/imageToWebp';
 import './ProfileEditor.scss';
 // Quill CSS — loaded globally so styles apply even after lazy load
 import 'quill/dist/quill.snow.css';
@@ -41,7 +48,20 @@ export interface PhotoItem {
   image: string;
   featured?: boolean;
   isCustom?: boolean;
+  storagePath?: string;
 }
+
+const toPhotoItem = (cp: CustomPhoto, isCustom: boolean): PhotoItem => ({
+  id: cp.id,
+  title: cp.title,
+  photographerId: cp.photographerId,
+  category: cp.category,
+  year: cp.year,
+  image: cp.image,
+  featured: cp.featured,
+  isCustom,
+  storagePath: cp.storagePath,
+});
 
 interface Props {
   initialPhotographers: PhotographerDetail[];
@@ -75,6 +95,10 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
     image: '',
     featured: false,
   });
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -111,44 +135,45 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
     const customPhotos = getCustomPhotos(photographerId);
 
     const mergedPhotos: PhotoItem[] = [
-      ...customPhotos.map((cp) => ({
-        id: cp.id,
-        title: cp.title,
-        photographerId: cp.photographerId,
-        category: cp.category,
-        year: cp.year,
-        image: cp.image,
-        featured: cp.featured,
-        isCustom: true,
-      })),
+      ...customPhotos.map((cp) => toPhotoItem(cp, true)),
       ...basePhotos.map((bp) => ({ ...bp, isCustom: false })),
     ];
 
     setGalleryPhotos(mergedPhotos);
+
+    // 4. Photos stored in Firebase replace the build-time copies with the same id
+    getPhotosByPhotographer(photographerId)
+      .then((remote) => {
+        if (remote.length === 0) return;
+        const remoteIds = new Set(remote.map((p) => p.id));
+        setGalleryPhotos((prev) => [
+          ...remote.map((p) => toPhotoItem(p, p.source === 'upload')),
+          ...prev.filter((p) => !remoteIds.has(p.id)),
+        ]);
+      })
+      .catch((err) => console.error('Error loading photos from Firebase:', err));
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, target: 'avatar' | 'photo') => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      setNotification({ type: 'error', message: 'La imagen excede el límite recomendado de 5MB.' });
+    if (file.size > MAX_SOURCE_BYTES) {
+      setNotification({ type: 'error', message: 'La imagen excede el límite de 20MB.' });
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const dataUrl = reader.result as string;
-      if (target === 'avatar') {
-        setImage(dataUrl);
-      } else {
-        setNewPhoto((prev) => ({ ...prev, image: dataUrl }));
-      }
-    };
-    reader.readAsDataURL(file);
+    const previewUrl = URL.createObjectURL(file);
+    if (target === 'avatar') {
+      setAvatarFile(file);
+      setImage(previewUrl);
+    } else {
+      setPhotoFile(file);
+      setNewPhoto((prev) => ({ ...prev, image: previewUrl }));
+    }
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session) return;
 
@@ -165,11 +190,31 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
       return;
     }
 
+    let finalImage = image.trim() || session.image;
+    if (avatarFile) {
+      setSavingProfile(true);
+      try {
+        finalImage = await uploadAvatar(avatarFile, trimmedSlug);
+        URL.revokeObjectURL(image);
+        setImage(finalImage);
+        setAvatarFile(null);
+      } catch (err) {
+        console.error('Error uploading avatar:', err);
+        setNotification({
+          type: 'error',
+          message: `No se pudo subir la foto de perfil: ${err instanceof Error ? err.message : 'error desconocido'}`,
+        });
+        return;
+      } finally {
+        setSavingProfile(false);
+      }
+    }
+
     // Save profile data
     const updatedProfile = {
       uniqueId: trimmedSlug,
       name: trimmedName,
-      image: image.trim() || session.image,
+      image: finalImage,
       location: location.trim(),
       about: about,
       social,
@@ -182,7 +227,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
       uniqueId: trimmedSlug,
       name: trimmedName,
       email: social.email || session.email,
-      image: image.trim() || session.image,
+      image: finalImage,
       location: location.trim(),
     });
 
@@ -196,9 +241,9 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
     }, 4000);
   };
 
-  const handleAddPhoto = (e: React.FormEvent) => {
+  const handleAddPhoto = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!session) return;
+    if (!session || uploadingPhoto) return;
 
     if (!newPhoto.title.trim()) {
       setNotification({ type: 'error', message: 'Por favor ingresa un título para la imagen.' });
@@ -210,30 +255,33 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
       return;
     }
 
-    const created = addCustomPhoto({
-      title: newPhoto.title.trim(),
-      photographer: name || session.name,
-      photographerId: slug || session.uniqueId,
-      category: newPhoto.category,
-      year: Number(newPhoto.year) || new Date().getFullYear(),
-      image: newPhoto.image.trim(),
-      featured: newPhoto.featured,
-    });
+    setUploadingPhoto(true);
+    let created: CustomPhoto;
+    try {
+      const source = photoFile ?? (await fetchImageBlob(newPhoto.image.trim()));
+      created = await uploadPhoto(source, {
+        title: newPhoto.title.trim(),
+        photographer: name || session.name,
+        photographerId: slug || session.uniqueId,
+        category: newPhoto.category,
+        year: Number(newPhoto.year) || new Date().getFullYear(),
+        featured: newPhoto.featured,
+      });
+    } catch (err) {
+      console.error('Error uploading photo:', err);
+      setNotification({
+        type: 'error',
+        message: `No se pudo subir la imagen: ${err instanceof Error ? err.message : 'error desconocido'}`,
+      });
+      return;
+    } finally {
+      setUploadingPhoto(false);
+    }
 
-    setGalleryPhotos((prev) => [
-      {
-        id: created.id,
-        title: created.title,
-        photographerId: created.photographerId,
-        category: created.category,
-        year: created.year,
-        image: created.image,
-        featured: created.featured,
-        isCustom: true,
-      },
-      ...prev,
-    ]);
+    setGalleryPhotos((prev) => [toPhotoItem(created, true), ...prev]);
 
+    if (photoFile) URL.revokeObjectURL(newPhoto.image);
+    setPhotoFile(null);
     setNewPhoto({
       title: '',
       category: 'Nature',
@@ -252,10 +300,20 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
     }, 4000);
   };
 
-  const handleDeletePhoto = (photoId: string) => {
+  const handleDeletePhoto = async (photo: PhotoItem) => {
     if (!session) return;
-    removeCustomPhoto(slug || session.uniqueId, photoId);
-    setGalleryPhotos((prev) => prev.filter((p) => p.id !== photoId));
+    if (photo.storagePath) {
+      try {
+        await deletePhoto(photo);
+      } catch (err) {
+        console.error('Error deleting photo:', err);
+        setNotification({ type: 'error', message: 'No se pudo eliminar la imagen de Firebase.' });
+        return;
+      }
+    } else {
+      removeCustomPhoto(slug || session.uniqueId, photo.id);
+    }
+    setGalleryPhotos((prev) => prev.filter((p) => p.id !== photo.id));
     setNotification({ type: 'success', message: 'Imagen eliminada de la galería.' });
     setTimeout(() => setNotification(null), 3000);
   };
@@ -395,8 +453,11 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
                 <input
                   id="input-image"
                   type="text"
-                  value={image}
-                  onChange={(e) => setImage(e.target.value)}
+                  value={avatarFile ? avatarFile.name : image}
+                  onChange={(e) => {
+                    setAvatarFile(null);
+                    setImage(e.target.value);
+                  }}
                   placeholder="URL de la imagen (https://...)"
                 />
                 <div className="file-upload-row">
@@ -480,8 +541,8 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
           </div>
 
           <div className="editor-actions-bar">
-            <button type="submit" className="editor-btn editor-btn--primary editor-btn--lg">
-              💾 Guardar Cambios del Perfil
+            <button type="submit" className="editor-btn editor-btn--primary editor-btn--lg" disabled={savingProfile}>
+              {savingProfile ? 'Subiendo foto de perfil…' : '💾 Guardar Cambios del Perfil'}
             </button>
             <a href={`/fotografos/${slug || session.uniqueId}`} className="editor-btn editor-btn--outline editor-btn--lg">
               Ver Perfil Actualizado →
@@ -551,12 +612,13 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
                     <button
                       type="button"
                       className="preset-btn"
-                      onClick={() =>
+                      onClick={() => {
+                        setPhotoFile(null);
                         setNewPhoto({
                           ...newPhoto,
                           image: `https://picsum.photos/seed/${Math.floor(Math.random() * 900) + 100}/1200/800`,
-                        })
-                      }
+                        });
+                      }}
                     >
                       🎲 Imagen Aleatoria HD
                     </button>
@@ -569,8 +631,11 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
                 <input
                   id="photo-image"
                   type="text"
-                  value={newPhoto.image}
-                  onChange={(e) => setNewPhoto({ ...newPhoto, image: e.target.value })}
+                  value={photoFile ? photoFile.name : newPhoto.image}
+                  onChange={(e) => {
+                    setPhotoFile(null);
+                    setNewPhoto({ ...newPhoto, image: e.target.value });
+                  }}
                   placeholder="https://images.unsplash.com/... o https://picsum.photos/..."
                   required
                 />
@@ -592,8 +657,10 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
                 </div>
               )}
 
-              <button type="submit" className="editor-btn editor-btn--primary">
-                ➕ Agregar Imagen a mi Galería
+              <span className="field-hint">La imagen se convierte a WebP y se guarda en Firebase antes de agregarse.</span>
+
+              <button type="submit" className="editor-btn editor-btn--primary" disabled={uploadingPhoto}>
+                {uploadingPhoto ? 'Convirtiendo a WebP y subiendo…' : '➕ Agregar Imagen a mi Galería'}
               </button>
             </form>
           </div>
@@ -625,7 +692,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
                       <button
                         type="button"
                         className="delete-photo-btn"
-                        onClick={() => handleDeletePhoto(photo.id)}
+                        onClick={() => handleDeletePhoto(photo)}
                         title="Eliminar esta foto agregada"
                       >
                         🗑️ Eliminar
