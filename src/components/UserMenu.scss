@@ -92,6 +92,13 @@
   letter-spacing: 0.02em;
   color: #ffffff;
 
+  @media (max-width: 960px) {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   @media (max-width: 640px) {
     display: none;
   }

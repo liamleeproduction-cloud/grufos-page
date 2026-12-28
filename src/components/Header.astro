@@ -8,7 +8,7 @@ import MobileNav from './MobileNav.tsx';
   <nav class="header__nav">
     <a href="/" class="header__logo" translate="no">GRUFOS</a>
 
-    <!-- Desktop links (hidden on mobile ≤768px) -->
+    <!-- Desktop & tablet links (hidden on mobile <768px) -->
     <div class="header__links header__links--desktop">
       <a href="/fotografos" class="header__link">Fotógrafos</a>
       <a href="/acerca" class="header__link">Acerca</a>
@@ -16,7 +16,7 @@ import MobileNav from './MobileNav.tsx';
       <UserMenu client:load />
     </div>
 
-    <!-- Mobile hamburger + drawer (visible only on ≤768px) -->
+    <!-- Mobile hamburger + drawer (visible only on <768px) -->
     <MobileNav client:load />
   </nav>
 </header>

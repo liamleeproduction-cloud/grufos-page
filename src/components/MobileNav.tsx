@@ -17,7 +17,16 @@ const MobileNav: React.FC = () => {
       if (!newSession) setIsOpen(false);
     });
 
-    return () => unsubscribe();
+    const mediaQuery = window.matchMedia('(min-width: 768px)');
+    const handleViewportChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setIsOpen(false);
+    };
+    mediaQuery.addEventListener('change', handleViewportChange);
+
+    return () => {
+      unsubscribe();
+      mediaQuery.removeEventListener('change', handleViewportChange);
+    };
   }, []);
 
   // Close on Escape key
