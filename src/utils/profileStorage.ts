@@ -25,6 +25,8 @@ export interface CustomPhoto {
   image: string;
   featured?: boolean;
   createdAt: number;
+  storagePath?: string;
+  source?: 'seed' | 'upload';
 }
 
 const PROFILE_STORAGE_PREFIX = 'grufos_profile_';
