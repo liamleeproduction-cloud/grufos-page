@@ -1,0 +1,29 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Images are converted to WebP in the browser before upload (src/utils/imageToWebp.ts).
+    function isWebpUpload() {
+      return request.auth != null
+        && request.resource.contentType == 'image/webp'
+        && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    match /photos/{photographerId}/{fileName} {
+      allow read: if true;
+      // Seeded photos (e.g. 001.webp) can only be changed by the migration script.
+      allow create: if isWebpUpload() && fileName.matches('up-[a-z0-9-]+\\.webp');
+      allow delete: if request.auth != null && fileName.matches('up-[a-z0-9-]+\\.webp');
+    }
+
+    match /photographers/{photographerId}/avatar.webp {
+      allow read: if true;
+      allow create, update: if isWebpUpload();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

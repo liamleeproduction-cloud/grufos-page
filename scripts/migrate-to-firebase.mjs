@@ -130,7 +130,7 @@ async function upsert(db, collection, id, data) {
 }
 
 function log(kind, id, img) {
-  const status = DRY_RUN ? 'dry-run' : img?.reused ? 'reused' : 'uploaded';
+  const status = DRY_RUN ? 'dry-run' : !img ? 'saved' : img.reused ? 'reused' : 'uploaded';
   const size = img?.sizeBytes ? ` ${(img.sizeBytes / 1024).toFixed(0)} KB` : '';
   console.log(`  ${kind} ${id}: ${status}${size}`);
 }
