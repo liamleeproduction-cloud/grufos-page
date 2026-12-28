@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from "react";
 import Lightbox from "yet-another-react-lightbox";
+import Captions from "yet-another-react-lightbox/plugins/captions";
+import Counter from "yet-another-react-lightbox/plugins/counter";
 import "yet-another-react-lightbox/styles.css";
+import "yet-another-react-lightbox/plugins/captions.css";
+import "yet-another-react-lightbox/plugins/counter.css";
 import "./GalleryComponent.scss";
+import "../styles/lightbox.scss";
 import { getCustomPhotos, PHOTOS_UPDATE_EVENT } from "../utils/profileStorage";
+import { toLightboxSlide } from "../utils/photoLightbox";
 
 interface Photo {
   data: {
@@ -98,7 +104,9 @@ const GalleryComponent: React.FC<GalleryProps> = ({ photos: initialPhotos, type,
       <Lightbox
         open={open}
         close={() => setOpen(false)}
-        slides={displayPhotos.map((photo) => ({ src: photo.data.image }))}
+        plugins={[Captions, Counter]}
+        counter={{ container: { style: { left: "unset", right: 56 } } }}
+        slides={displayPhotos.map(toLightboxSlide)}
         index={currentIndex}
       />
     </div>

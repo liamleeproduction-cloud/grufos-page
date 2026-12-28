@@ -1,7 +1,13 @@
 import React from "react";
 import Lightbox from "yet-another-react-lightbox";
+import Captions from "yet-another-react-lightbox/plugins/captions";
+import Counter from "yet-another-react-lightbox/plugins/counter";
 import "yet-another-react-lightbox/styles.css";
+import "yet-another-react-lightbox/plugins/captions.css";
+import "yet-another-react-lightbox/plugins/counter.css";
 import "./BentoGallery.scss";
+import "../styles/lightbox.scss";
+import { toLightboxSlide } from "../utils/photoLightbox";
 
 interface Photo {
   data: {
@@ -87,7 +93,9 @@ const BentoGalleryComponent: React.FC<GalleryProps> = ({ photos }) => {
       <Lightbox
         open={open}
         close={() => setOpen(false)}
-        slides={photos.map((photo) => ({ src: photo.data.image }))}
+        plugins={[Captions, Counter]}
+        counter={{ container: { style: { left: "unset", right: 56 } } }}
+        slides={photos.map(toLightboxSlide)}
         index={currentIndex}
       />
     </div>
