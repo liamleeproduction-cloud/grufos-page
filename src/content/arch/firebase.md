@@ -88,18 +88,28 @@ mapFirebaseToPhoto(firebasePhoto: FirebasePhoto): CustomPhoto
 
 ## Authentication Flow
 
+### Accounts
+
+Photographers sign in with Firebase email/password. There is no public sign-up. Each account
+is linked to a photographer through the `photographerId` custom claim, which only the Admin SDK can set.
+
+```bash
+# Creates the account if needed and prints a password setup link
+npm run link:photographer -- jane-doe jane@example.com
+
+# Removes access
+npm run link:photographer -- --unlink jane@example.com
+```
+
+An account without a `photographerId` claim, or whose photographer profile is missing or
+inactive, cannot sign in.
+
 ### Login
 
 ```typescript
-import { loginPhotographer, getStoredPhotographer, subscribeToAuthChange } from './utils/auth';
+import { loginPhotographer, subscribeToAuthChange } from './utils/auth';
 
-const session = loginPhotographer({
-  uniqueId: 'photographer-id',
-  name: 'Photographer Name',
-  image: 'https://example.com/image.jpg',
-  email: 'email@example.com',
-  location: 'Location'
-});
+const session = await loginPhotographer('email@example.com', 'password');
 
 // Subscribe to auth changes
 const unsubscribe = subscribeToAuthChange((session) => {
@@ -120,7 +130,7 @@ unsubscribe();
 ```typescript
 import { logoutPhotographer } from './utils/auth';
 
-logoutPhotographer();
+await logoutPhotographer();
 // Dispatches AUTH_CHANGE_EVENT with null detail
 ```
 
@@ -276,7 +286,7 @@ npm run migrate:firebase
 1. `imageToWebp()` (`src/utils/imageToWebp.ts`) decodes the file in the browser and re-encodes
    it with `canvas.toBlob(..., 'image/webp', 0.82)`, capped at 1920px wide (800px for avatars).
    Image URLs are fetched first and converted the same way (the host must allow CORS).
-2. `ensureAuth()` signs the browser in anonymously, since the rules require a Firebase user.
+2. `ensureAuth()` checks that a photographer is signed in with Firebase Auth.
 3. The WebP blob is uploaded to Storage, then a `photos/{id}` document is written with
    the download URL and metadata. Deleting a photo removes both.
 
@@ -285,26 +295,23 @@ with `PUBLIC_FIREBASE_*` env vars.
 
 ## Security rules
 
-- `firestore.rules`: everyone can read `photos`, `photographers` and `categories`. Signed-in
-  users can create `photos` docs that pass field validation (`source == "upload"`,
-  `contentType == "image/webp"`, `storagePath` matching the id) and delete only uploaded ones.
-  Clients may only change a photographer's `image`/`imagePath`.
-- `storage.rules`: public read. Signed-in users can upload `image/webp` up to 5MB to
+- `firestore.rules`: everyone can read `photos`, `photographers` and `categories`. A
+  photographer can create `photos` docs for their own `photographerId` that pass field
+  validation (`source == "upload"`, `contentType == "image/webp"`, `storagePath` matching the
+  id) and delete only their own uploaded ones. They may only change their own `image`/`imagePath`.
+- `storage.rules`: public read. A photographer can upload `image/webp` up to 5MB to their own
   `photos/{photographerId}/up-*.webp` and `photographers/{id}/avatar.webp`. Seeded images can
   only be changed by the migration script (admin SDK).
 
 Enable Cloud Storage in the Firebase console first, then run `npm run deploy:firebase` to
-enable the Anonymous sign-in provider and deploy the Firestore and Storage rules.
-
-**Limitation:** the photographer login is still a localStorage session, so any visitor can get
-an anonymous Firebase user. The rules cannot yet restrict photographers to their own photos;
-that needs the login moved to Firebase Auth.
+enable the email/password sign-in provider and deploy the Firestore and Storage rules.
 
 ## Local development with emulators
 
 ```bash
 firebase emulators:start --only auth,firestore,storage
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 npm run migrate:firebase
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 PHOTOGRAPHER_PASSWORD=secret123 npm run link:photographer -- jane-doe jane@example.com
 PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
 ```
 

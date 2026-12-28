@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getStoredPhotographer, type PhotographerSession } from '../utils/auth';
+import { subscribeToAuthChange, type PhotographerSession } from '../utils/auth';
 import { getCustomProfile } from '../utils/profileStorage';
 import './PhotographerProfileHeader.scss';
 
@@ -10,17 +10,10 @@ interface Props {
 
 export const PhotographerProfileHeader: React.FC<Props> = ({ photographerId, defaultName }) => {
   const [session, setSession] = useState<PhotographerSession | null>(null);
-  const [isOwner, setIsOwner] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const isOwner = session?.uniqueId === photographerId;
 
   useEffect(() => {
-    setMounted(true);
-    const activeSession = getStoredPhotographer();
-    setSession(activeSession);
-
-    if (activeSession && (activeSession.uniqueId === photographerId || activeSession.name === defaultName)) {
-      setIsOwner(true);
-    }
+    const unsubscribe = subscribeToAuthChange(setSession);
 
     // Check if custom profile edits exist in localStorage
     const custom = getCustomProfile(photographerId);
@@ -37,9 +30,11 @@ export const PhotographerProfileHeader: React.FC<Props> = ({ photographerId, def
         }
       }
     }
+
+    return unsubscribe;
   }, [photographerId, defaultName]);
 
-  if (!mounted || !session) return null;
+  if (!session) return null;
 
   return (
     <div className="profile-banner">

@@ -8,8 +8,10 @@
 //
 // Credentials: FIREBASE_SERVICE_ACCOUNT (JSON string), GOOGLE_APPLICATION_CREDENTIALS,
 // or the Firebase emulators (FIRESTORE_EMULATOR_HOST + FIREBASE_STORAGE_EMULATOR_HOST).
+// These can also be set in a local, gitignored .env file.
 
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import matter from 'gray-matter';
@@ -17,6 +19,8 @@ import sharp from 'sharp';
 import { initializeApp, cert, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage, getDownloadURL } from 'firebase-admin/storage';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
 
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'grufos-29e52';
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET || 'grufos-29e52.firebasestorage.app';

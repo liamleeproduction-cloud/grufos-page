@@ -1,128 +1,125 @@
 import React, { useState, useEffect } from 'react';
 import {
-  getStoredPhotographer,
+  getCurrentPhotographer,
   loginPhotographer,
   logoutPhotographer,
-  type PhotographerUser,
+  resetPhotographerPassword,
+  subscribeToAuthChange,
   type PhotographerSession,
 } from '../utils/auth';
 import './LoginForm.scss';
 
-interface Props {
-  photographers: PhotographerUser[];
-}
-
-export const LoginForm: React.FC<Props> = ({ photographers }) => {
+export const LoginForm: React.FC = () => {
   const [session, setSession] = useState<PhotographerSession | null>(null);
   const [mounted, setMounted] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>('');
-  const [identifier, setIdentifier] = useState<string>('');
-  const [password, setPassword] = useState<string>('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string>('');
-  const [successMsg, setSuccessMsg] = useState<string>('');
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    const existing = getStoredPhotographer();
-    setSession(existing);
-    if (photographers.length > 0 && !selectedId) {
-      setSelectedId(photographers[0].uniqueId);
-      setIdentifier(photographers[0].email || photographers[0].uniqueId);
-    }
-  }, [photographers]);
+    getCurrentPhotographer(true).then((existing) => {
+      setSession(existing);
+      setMounted(true);
+    });
+    return subscribeToAuthChange(setSession);
+  }, []);
 
-  const handleSelectPhotographer = (p: PhotographerUser) => {
-    setSelectedId(p.uniqueId);
-    setIdentifier(p.email || p.uniqueId);
-    setError('');
-  };
-
-  const handleQuickLogin = (p: PhotographerUser) => {
-    setIsSubmitting(true);
-    setError('');
-    const newSession = loginPhotographer(p);
-    setSession(newSession);
-    setSuccessMsg(`¡Bienvenido de nuevo, ${p.name}! Redirigiendo a tu perfil...`);
-    setTimeout(() => {
-      window.location.href = `/fotografos/${p.uniqueId}`;
-    }, 700);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-
-    const trimmed = identifier.trim().toLowerCase();
-    if (!trimmed) {
-      setError('Por favor ingresa tu correo electrónico o identificador de fotógrafo.');
-      return;
-    }
-
-    // Match by email, uniqueId, or name
-    const found = photographers.find(
-      (p) =>
-        p.email.toLowerCase() === trimmed ||
-        p.uniqueId.toLowerCase() === trimmed ||
-        p.name.toLowerCase() === trimmed
-    );
-
-    if (!found) {
-      setError(
-        'No se encontró ningún fotógrafo con ese correo o usuario. Puedes seleccionar uno de la lista a continuación.'
-      );
-      return;
-    }
-
+    setSuccessMsg('');
     setIsSubmitting(true);
-    const newSession = loginPhotographer(found);
-    setSession(newSession);
-    setSuccessMsg(`¡Bienvenido/a, ${found.name}! Redirigiendo a tu perfil...`);
-    setTimeout(() => {
-      window.location.href = `/fotografos/${found.uniqueId}`;
-    }, 700);
+
+    try {
+      const newSession = await loginPhotographer(email, password);
+      setPassword('');
+      setSession(newSession);
+      setSuccessMsg(`¡Bienvenido/a, ${newSession.name}! Redirigiendo a tu perfil...`);
+      setTimeout(() => {
+        window.location.href = `/fotografos/${newSession.uniqueId}`;
+      }, 700);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.');
+      setIsSubmitting(false);
+    }
   };
 
-  const handleLogout = () => {
-    logoutPhotographer();
-    setSession(null);
-    setSuccessMsg('');
+  const handlePasswordReset = async () => {
     setError('');
+    setSuccessMsg('');
+    if (!email.trim()) {
+      setError('Ingresa tu correo electrónico para recuperar tu contraseña.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await resetPhotographerPassword(email);
+      setSuccessMsg('Si existe una cuenta con ese correo, recibirás un enlace para restablecer tu contraseña.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo enviar el correo de recuperación.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setError('');
+    setSuccessMsg('');
+    setIsSubmitting(true);
+    try {
+      await logoutPhotographer();
+      setSession(null);
+    } catch {
+      setError('No se pudo cerrar la sesión. Inténtalo de nuevo.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (!mounted) {
-    return <div className="login-card login-card--loading">Cargando formulario de acceso...</div>;
+    return (
+      <div className="login-container">
+        <div className="login-card login-card--loading">Cargando formulario de acceso...</div>
+      </div>
+    );
   }
 
   if (session) {
     return (
-      <div className="login-card login-card--logged-in">
-        <div className="login-card__active-badge">
-          <span className="login-card__pulse-dot" /> Sesión Activa
-        </div>
-
-        <div className="login-card__user-preview">
-          <div className="login-card__avatar-box">
-            <img src={session.image} alt={session.name} className="login-card__user-avatar" />
-            <span className="login-card__user-dot" />
+      <div className="login-container">
+        <div className="login-card login-card--logged-in">
+          <div className="login-card__active-badge">
+            <span className="login-card__pulse-dot" /> Sesión Activa
           </div>
-          <h2>{session.name}</h2>
-          <p className="login-card__user-email">{session.email}</p>
-          {session.location && <p className="login-card__user-location">📍 {session.location}</p>}
-        </div>
 
-        <p className="login-card__notice">
-          Ya has iniciado sesión como fotógrafo miembro. Tu avatar y estado activo ahora se muestran en el encabezado de todas las páginas.
-        </p>
+          <div className="login-card__user-preview">
+            <div className="login-card__avatar-box">
+              <img src={session.image} alt={session.name} className="login-card__user-avatar" />
+              <span className="login-card__user-dot" />
+            </div>
+            <h2>{session.name}</h2>
+            <p className="login-card__user-email">{session.email}</p>
+            {session.location && <p className="login-card__user-location">📍 {session.location}</p>}
+          </div>
 
-        <div className="login-card__actions">
-          <a href={`/fotografos/${session.uniqueId}`} className="login-card__btn login-card__btn--primary">
-            Ver Mi Galería & Perfil
-          </a>
-          <button type="button" onClick={handleLogout} className="login-card__btn login-card__btn--outline">
-            Cerrar Sesión / Cambiar de cuenta
-          </button>
+          <p className="login-card__notice">
+            Ya has iniciado sesión como fotógrafo miembro. Tu avatar y estado activo ahora se muestran en el encabezado de todas las páginas.
+          </p>
+
+          {error && <div className="login-alert login-alert--error" role="alert">{error}</div>}
+          {successMsg && <div className="login-alert login-alert--success" role="status">{successMsg}</div>}
+
+          <div className="login-card__actions">
+            <a href={`/fotografos/${session.uniqueId}`} className="login-card__btn login-card__btn--primary">
+              Ver Mi Galería & Perfil
+            </a>
+            <button type="button" onClick={handleLogout} disabled={isSubmitting} className="login-card__btn login-card__btn--outline">
+              Cerrar Sesión / Cambiar de cuenta
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -142,19 +139,21 @@ export const LoginForm: React.FC<Props> = ({ photographers }) => {
           <p>Inicia sesión con tu cuenta de fotógrafo para identificarte en el colectivo.</p>
         </div>
 
-        {error && <div className="login-alert login-alert--error">{error}</div>}
-        {successMsg && <div className="login-alert login-alert--success">{successMsg}</div>}
+        {error && <div className="login-alert login-alert--error" role="alert">{error}</div>}
+        {successMsg && <div className="login-alert login-alert--success" role="status">{successMsg}</div>}
 
         <form onSubmit={handleSubmit} className="login-form">
           <div className="form-group">
-            <label htmlFor="identifier">Correo o ID de Fotógrafo</label>
+            <label htmlFor="email">Correo electrónico</label>
             <div className="input-wrapper">
               <input
-                id="identifier"
-                type="text"
-                placeholder="ej. jane.doe@example.com o jane-doe"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="username"
+                placeholder="tu@correo.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={isSubmitting}
               />
@@ -172,8 +171,11 @@ export const LoginForm: React.FC<Props> = ({ photographers }) => {
             <div className="input-wrapper">
               <input
                 id="password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
-                placeholder="Contraseña (demo: cualquier clave)"
+                autoComplete="current-password"
+                placeholder="Tu contraseña"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={isSubmitting}
@@ -197,7 +199,9 @@ export const LoginForm: React.FC<Props> = ({ photographers }) => {
                 )}
               </button>
             </div>
-            <span className="form-hint">Para fines de demostración, cualquier contraseña es válida.</span>
+            <button type="button" className="login-form__reset" onClick={handlePasswordReset} disabled={isSubmitting}>
+              ¿Olvidaste tu contraseña?
+            </button>
           </div>
 
           <button
@@ -205,36 +209,9 @@ export const LoginForm: React.FC<Props> = ({ photographers }) => {
             className="login-card__btn login-card__btn--primary login-card__btn--block"
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'Iniciando sesión...' : 'Entrar como Fotógrafo'}
+            {isSubmitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
           </button>
         </form>
-
-        <div className="login-divider">
-          <span>o accede en 1 clic como miembro</span>
-        </div>
-
-        <div className="quick-select">
-          <p className="quick-select__title">Selecciona tu perfil de fotógrafo:</p>
-          <div className="quick-select__grid">
-            {photographers.map((p) => (
-              <button
-                key={p.uniqueId}
-                type="button"
-                className={`quick-select__card ${selectedId === p.uniqueId ? 'quick-select__card--selected' : ''}`}
-                onClick={() => handleQuickLogin(p)}
-                disabled={isSubmitting}
-                title={`Entrar como ${p.name}`}
-              >
-                <img src={p.image} alt={p.name} className="quick-select__avatar" />
-                <div className="quick-select__info">
-                  <span className="quick-select__name">{p.name}</span>
-                  <span className="quick-select__role">{p.location || 'Fotógrafo'}</span>
-                </div>
-                <span className="quick-select__arrow">→</span>
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );

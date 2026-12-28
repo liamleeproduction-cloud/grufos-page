@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getStoredPhotographer, logoutPhotographer, subscribeToAuthChange, type PhotographerSession } from '../utils/auth';
+import { logoutPhotographer, subscribeToAuthChange, type PhotographerSession } from '../utils/auth';
 import LanguageSwitcher from './LanguageSwitcher';
 import './MobileNav.scss';
 
@@ -9,10 +9,9 @@ const MobileNav: React.FC = () => {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    setSession(getStoredPhotographer());
 
     const unsubscribe = subscribeToAuthChange((newSession) => {
+      setMounted(true);
       setSession(newSession);
       if (!newSession) setIsOpen(false);
     });
@@ -47,8 +46,8 @@ const MobileNav: React.FC = () => {
     };
   }, [isOpen]);
 
-  const handleLogout = () => {
-    logoutPhotographer();
+  const handleLogout = async () => {
+    await logoutPhotographer();
     setIsOpen(false);
     window.location.href = '/';
   };

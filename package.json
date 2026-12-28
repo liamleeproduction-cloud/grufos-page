@@ -10,6 +10,7 @@
     "astro": "astro",
     "process-images": "node process-images.mjs",
     "migrate:firebase": "node scripts/migrate-to-firebase.mjs",
+    "link:photographer": "node scripts/link-photographer.mjs",
     "deploy:firebase": "npx -y firebase-tools@latest deploy --only auth,firestore,storage"
   },
   "dependencies": {

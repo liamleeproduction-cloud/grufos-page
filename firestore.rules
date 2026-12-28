@@ -1,10 +1,55 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Auth users are linked to a photographer through the `photographerId`
+// custom claim, which only the Admin SDK (scripts/link-photographer.mjs) sets.
+// The login email stays in Firebase Auth and is not written to Firestore.
+//
+// Collection: photos
+// Document ID: seed ids, or up-<timestamp>-<random> for uploads
+// Fields:
+//   - id: string (required, equals document ID)
+//   - title: string (required, 1-200 chars)
+//   - photographer: string (required, <= 200 chars)
+//   - photographerId: string (required, immutable owner; must equal the caller's claim)
+//   - category: string (required, <= 100 chars)
+//   - year: int (required, 1900-2100)
+//   - featured: bool (required)
+//   - image: string (required, URL <= 2048 chars)
+//   - storagePath: string (required, photos/{photographerId}/{id}.webp)
+//   - width, height: int (required, positive)
+//   - sizeBytes: int (required, 1 byte to 5 MiB)
+//   - contentType: string (required, image/webp)
+//   - source: string (required, 'upload' for clients, 'seed' for migrations)
+//   - createdAt: int (required, epoch ms)
+//
+// Collection: photographers
+// Document ID: photographerId
+// Fields written by the migration (clients cannot change them):
+//   - name, location, about: string; active: bool; social: map; createdAt: int
+// Fields the owning photographer may update:
+//   - id, uniqueId: string (equal to document ID, immutable)
+//   - image: string (URL <= 2048 chars)
+//   - imagePath: string (photographers/{id}/avatar.webp)
+//   - updatedAt: int (epoch ms)
+//
+// Collection: categories
+// Document ID: slug
+// Fields: name, slug, description (strings, migration only)
+//
+// ===============================================================
+
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSignedIn() {
-      return request.auth != null;
+    function isPhotographer(photographerId) {
+      return request.auth != null
+        && 'photographerId' in request.auth.token
+        && request.auth.token.photographerId == photographerId;
     }
 
     // Must match the fields written by uploadPhoto() in src/utils/photoService.ts.
@@ -14,18 +59,20 @@ service cloud.firestore {
         && d.keys().hasOnly(['id', 'title', 'photographer', 'photographerId', 'category', 'year',
                              'featured', 'image', 'storagePath', 'width', 'height', 'sizeBytes',
                              'contentType', 'source', 'createdAt'])
-        && d.keys().hasAll(['id', 'title', 'photographerId', 'image', 'storagePath', 'contentType', 'source'])
+        && d.keys().hasAll(['id', 'title', 'photographer', 'photographerId', 'category', 'year',
+                             'featured', 'image', 'storagePath', 'width', 'height', 'sizeBytes',
+                             'contentType', 'source', 'createdAt'])
         && d.id == photoId
         && d.title is string && d.title.size() > 0 && d.title.size() <= 200
         && d.photographer is string && d.photographer.size() <= 200
         && d.photographerId is string && d.photographerId.matches('[a-z0-9_-]+')
         && d.category is string && d.category.size() <= 100
-        && d.year is int
+        && d.year is int && d.year >= 1900 && d.year <= 2100
         && d.featured is bool
         && d.image is string && d.image.size() <= 2048
         && d.storagePath == 'photos/' + d.photographerId + '/' + photoId + '.webp'
-        && d.width is int && d.height is int
-        && d.sizeBytes is int && d.sizeBytes <= 5 * 1024 * 1024
+        && d.width is int && d.width > 0 && d.height is int && d.height > 0
+        && d.sizeBytes is int && d.sizeBytes > 0 && d.sizeBytes <= 5 * 1024 * 1024
         && d.contentType == 'image/webp'
         && d.source == 'upload'
         && d.createdAt is int;
@@ -43,17 +90,16 @@ service cloud.firestore {
 
     match /photos/{photoId} {
       allow read: if true;
-      allow create: if isSignedIn() && isValidUploadedPhoto(photoId);
-      allow delete: if isSignedIn() && resource.data.source == 'upload';
+      allow create: if isValidUploadedPhoto(photoId) && isPhotographer(request.resource.data.photographerId);
+      allow delete: if isPhotographer(resource.data.photographerId) && resource.data.source == 'upload';
       allow update: if false;
     }
 
     match /photographers/{photographerId} {
       allow read: if true;
-      allow create: if isSignedIn()
-        && request.resource.data.keys().hasOnly(['id', 'uniqueId', 'image', 'imagePath', 'updatedAt'])
-        && isValidAvatarChange(photographerId);
-      allow update: if isSignedIn()
+      allow create: if false;
+      allow update: if isPhotographer(photographerId)
+        && resource.data.get('active', true) != false
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'uniqueId', 'image', 'imagePath', 'updatedAt'])
         && isValidAvatarChange(photographerId);
       allow delete: if false;

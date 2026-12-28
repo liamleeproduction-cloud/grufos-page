@@ -1,7 +1,7 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getFirestore, connectFirestoreEmulator, type Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, type FirebaseStorage } from 'firebase/storage';
-import { getAuth, connectAuthEmulator, signInAnonymously, type Auth, type User } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, type Auth, type User } from 'firebase/auth';
 
 const env = import.meta.env;
 
@@ -50,33 +50,24 @@ export function getFirebase(): FirebaseServices {
   return services;
 }
 
-let signInPromise: Promise<User> | null = null;
-
-// Writes require a Firebase Auth user. The photographer login is still a localStorage session,
-// so an anonymous Firebase user is created once per browser to satisfy the security rules.
-export function ensureAuth(): Promise<User> {
+// Writes require the signed-in photographer; the security rules check the `photographerId` claim.
+export async function ensureAuth(): Promise<User> {
   const { auth } = getFirebase();
-  if (auth.currentUser) return Promise.resolve(auth.currentUser);
-  if (!signInPromise) {
-    signInPromise = auth
-      .authStateReady()
-      .then(() => auth.currentUser ?? signInAnonymously(auth).then((cred) => cred.user))
-      .catch((err) => {
-        signInPromise = null;
-        throw err;
-      });
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user || user.isAnonymous) {
+    throw Object.assign(new Error('Sesión no iniciada.'), { code: 'auth/sign-in-required' });
   }
-  return signInPromise;
+  return user;
 }
 
 /** Turns Firebase setup and permission errors into a readable message. */
 export function describeFirebaseError(err: unknown): string {
   const code = (err as { code?: string } | null)?.code;
   switch (code) {
-    case 'auth/admin-restricted-operation':
-    case 'auth/operation-not-allowed':
-    case 'auth/configuration-not-found':
-      return 'el acceso anónimo de Firebase Auth no está activado.';
+    case 'auth/sign-in-required':
+    case 'auth/user-token-expired':
+      return 'tu sesión expiró. Vuelve a iniciar sesión.';
     case 'permission-denied':
       return 'Firestore rechazó la operación. Revisa que las reglas de Firestore estén desplegadas.';
     case 'storage/unauthorized':

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { getStoredPhotographer, logoutPhotographer, subscribeToAuthChange, type PhotographerSession } from '../utils/auth';
+import { logoutPhotographer, subscribeToAuthChange, type PhotographerSession } from '../utils/auth';
 import './UserMenu.scss';
 
 export const UserMenu: React.FC = () => {
@@ -9,10 +9,9 @@ export const UserMenu: React.FC = () => {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setMounted(true);
-    setSession(getStoredPhotographer());
 
     const unsubscribe = subscribeToAuthChange((newSession) => {
+      setMounted(true);
       setSession(newSession);
       if (!newSession) {
         setIsOpen(false);
@@ -33,8 +32,8 @@ export const UserMenu: React.FC = () => {
     };
   }, []);
 
-  const handleLogout = () => {
-    logoutPhotographer();
+  const handleLogout = async () => {
+    await logoutPhotographer();
     setIsOpen(false);
     window.location.href = '/';
   };

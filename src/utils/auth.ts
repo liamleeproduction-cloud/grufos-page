@@ -7,64 +7,115 @@ export interface PhotographerUser {
 }
 
 export interface PhotographerSession extends PhotographerUser {
-  loggedInAt: number;
+  uid: string;
 }
 
-const AUTH_STORAGE_KEY = 'grufos_photographer_session';
 export const AUTH_CHANGE_EVENT = 'grufos:auth-change';
 
-export function getStoredPhotographer(): PhotographerSession | null {
-  if (typeof window === 'undefined') return null;
+// Only a hint that Firebase should be loaded on this browser; identity always comes from Firebase Auth.
+const SIGNED_IN_HINT = 'grufos_signed_in';
+const LEGACY_STORAGE_KEY = 'grufos_photographer_session';
+
+type Listener = (session: PhotographerSession | null) => void;
+
+const listeners = new Set<Listener>();
+let current: PhotographerSession | null = null;
+let ready: Promise<void> | null = null;
+let watching = false;
+
+const loadClient = () => import('./authClient');
+
+function readHint(): boolean {
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as PhotographerSession;
-  } catch (e) {
-    console.error('Error reading auth state from localStorage:', e);
-    return null;
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    return localStorage.getItem(SIGNED_IN_HINT) === '1';
+  } catch {
+    return true;
   }
 }
 
-export function loginPhotographer(photographer: PhotographerUser): PhotographerSession {
-  const session: PhotographerSession = {
-    ...photographer,
-    loggedInAt: Date.now(),
-  };
-
-  if (typeof window !== 'undefined') {
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-    window.dispatchEvent(new CustomEvent(AUTH_CHANGE_EVENT, { detail: session }));
+function publish(session: PhotographerSession | null) {
+  current = session;
+  try {
+    if (session) localStorage.setItem(SIGNED_IN_HINT, '1');
+    else localStorage.removeItem(SIGNED_IN_HINT);
+  } catch {
+    // Storage may be unavailable in private browsing.
   }
-
-  return session;
+  listeners.forEach((listener) => listener(session));
+  window.dispatchEvent(new CustomEvent(AUTH_CHANGE_EVENT, { detail: session }));
 }
 
-export function logoutPhotographer(): void {
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(AUTH_STORAGE_KEY);
-    window.dispatchEvent(new CustomEvent(AUTH_CHANGE_EVENT, { detail: null }));
+function startWatching(): Promise<void> {
+  if (!ready) {
+    watching = true;
+    ready = loadClient()
+      .then((client) => client.watchSession(publish))
+      .catch((err) => {
+        console.error('Error loading the Firebase session:', err);
+        ready = null;
+        watching = false;
+        current = null;
+        listeners.forEach((listener) => listener(null));
+      });
   }
+  return ready;
 }
 
-export function subscribeToAuthChange(callback: (session: PhotographerSession | null) => void): () => void {
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === SIGNED_IN_HINT && event.newValue && !watching) startWatching();
+  });
+}
+
+export async function getCurrentPhotographer(forceCheck = false): Promise<PhotographerSession | null> {
+  if (typeof window === 'undefined') return null;
+  if (!watching && !readHint() && !forceCheck) return null;
+  await startWatching();
+  return current;
+}
+
+export function subscribeToAuthChange(callback: Listener): () => void {
   if (typeof window === 'undefined') return () => {};
-
-  const handleCustomEvent = (e: Event) => {
-    const customEvent = e as CustomEvent<PhotographerSession | null>;
-    callback(customEvent.detail ?? getStoredPhotographer());
-  };
-
-  const handleStorageEvent = (e: StorageEvent) => {
-    if (e.key === AUTH_STORAGE_KEY) {
-      callback(getStoredPhotographer());
-    }
-  };
-
-  window.addEventListener(AUTH_CHANGE_EVENT, handleCustomEvent);
-  window.addEventListener('storage', handleStorageEvent);
-
+  listeners.add(callback);
+  getCurrentPhotographer().then((session) => {
+    if (listeners.has(callback)) callback(session);
+  });
   return () => {
-    window.removeEventListener(AUTH_CHANGE_EVENT, handleCustomEvent);
-    window.removeEventListener('storage', handleStorageEvent);
+    listeners.delete(callback);
   };
+}
+
+export async function loginPhotographer(email: string, password: string): Promise<PhotographerSession> {
+  const client = await loadClient();
+  try {
+    const session = await client.signIn(email.trim(), password);
+    await startWatching();
+    publish(session);
+    return session;
+  } catch (err) {
+    throw new Error(client.describeAuthError(err));
+  }
+}
+
+export async function logoutPhotographer(): Promise<void> {
+  const client = await loadClient();
+  await client.signOutUser();
+  publish(null);
+}
+
+export async function resetPhotographerPassword(email: string): Promise<void> {
+  const client = await loadClient();
+  try {
+    await client.sendPasswordReset(email.trim());
+  } catch (err) {
+    throw new Error(client.describeAuthError(err));
+  }
+}
+
+/** Refreshes the display fields of the active session after a profile edit. */
+export function updatePhotographerSession(
+  changes: Partial<Pick<PhotographerUser, 'name' | 'image' | 'location'>>,
+): void {
+  if (current) publish({ ...current, ...changes });
 }

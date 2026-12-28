@@ -298,120 +298,23 @@
   }
 }
 
-.form-hint {
-  font-size: 0.725rem;
-  color: #52525b;
-}
+.login-form__reset {
+  align-self: flex-end;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #a1a1aa;
+  font-family: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
 
-.login-divider {
-  display: flex;
-  align-items: center;
-  margin: 2rem 0 1.25rem;
-  text-align: center;
-  color: #52525b;
-  font-size: 0.725rem;
-  text-transform: uppercase;
-  letter-spacing: 0.15em;
-
-  &::before,
-  &::after {
-    content: '';
-    flex: 1;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  span {
-    padding: 0 0.85rem;
-  }
-}
-
-.quick-select {
-  text-align: left;
-
-  &__title {
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: #71717a;
-    margin-bottom: 0.75rem;
-  }
-
-  &__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-    gap: 0.5rem;
-    max-height: 230px;
-    overflow-y: auto;
-    padding-right: 0.25rem;
-  }
-
-  &__card {
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-    padding: 0.55rem 0.75rem;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 6px;
-    cursor: pointer;
-    font-family: inherit;
-    text-align: left;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.08);
-      border-color: rgba(255, 255, 255, 0.18);
-      transform: translateY(-1px);
-
-      .quick-select__arrow {
-        color: #ffffff;
-        transform: translateX(2px);
-      }
-    }
-
-    &--selected {
-      background: rgba(255, 255, 255, 0.1);
-      border-color: #ffffff;
-    }
-  }
-
-  &__avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex-shrink: 0;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-  }
-
-  &__info {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    flex: 1;
-  }
-
-  &__name {
-    font-size: 0.825rem;
-    font-weight: 600;
+  &:hover:not(:disabled) {
     color: #ffffff;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-decoration: underline;
   }
 
-  &__role {
-    font-size: 0.7rem;
-    color: #71717a;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  &__arrow {
-    color: #52525b;
-    font-size: 0.9rem;
-    transition: all 0.15s ease;
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 }

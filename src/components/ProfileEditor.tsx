@@ -1,7 +1,8 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import {
-  getStoredPhotographer,
-  loginPhotographer,
+  getCurrentPhotographer,
+  subscribeToAuthChange,
+  updatePhotographerSession,
   type PhotographerSession,
   type PhotographerUser,
 } from '../utils/auth';
@@ -76,7 +77,6 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
   // Profile fields to modify
   const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
   const [about, setAbout] = useState('');
   const [image, setImage] = useState('');
   const [location, setLocation] = useState('');
@@ -104,26 +104,38 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
-    setMounted(true);
-    const currentSession = getStoredPhotographer();
-    setSession(currentSession);
+    let unsubscribe = () => {};
+    let cancelled = false;
 
-    if (currentSession) {
-      loadPhotographerData(currentSession.uniqueId);
-    }
+    getCurrentPhotographer(true).then((currentSession) => {
+      if (cancelled) return;
+      setMounted(true);
+      setSession(currentSession);
+      if (currentSession) loadPhotographerData(currentSession);
+
+      unsubscribe = subscribeToAuthChange((next) => {
+        setSession(next);
+        if (next && next.uid !== currentSession?.uid) loadPhotographerData(next);
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
-  const loadPhotographerData = (photographerId: string) => {
+  const loadPhotographerData = (owner: PhotographerSession) => {
+    const photographerId = owner.uniqueId;
     // 1. Base data from initial build
     const base = initialPhotographers.find((p) => p.uniqueId === photographerId);
     // 2. Custom override from localStorage
     const custom = getCustomProfile(photographerId);
 
-    setName(custom?.name ?? base?.name ?? '');
-    setSlug(custom?.uniqueId ?? base?.uniqueId ?? photographerId);
+    setName(custom?.name ?? base?.name ?? owner.name);
     setAbout(custom?.about ?? base?.about ?? '');
-    setImage(custom?.image ?? base?.image ?? '');
-    setLocation(custom?.location ?? base?.location ?? '');
+    setImage(custom?.image ?? (owner.image || base?.image) ?? '');
+    setLocation(custom?.location ?? base?.location ?? owner.location ?? '');
     setSocial({
       instagram: custom?.social?.instagram ?? base?.social?.instagram ?? '',
       twitter: custom?.social?.twitter ?? base?.social?.twitter ?? '',
@@ -179,15 +191,10 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
     if (!session) return;
 
     const trimmedName = name.trim();
-    const trimmedSlug = slug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+    const photographerId = session.uniqueId;
 
     if (!trimmedName) {
       setNotification({ type: 'error', message: 'El nombre no puede estar vacío.' });
-      return;
-    }
-
-    if (!trimmedSlug) {
-      setNotification({ type: 'error', message: 'El slug no puede estar vacío.' });
       return;
     }
 
@@ -195,7 +202,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
     if (avatarFile) {
       setSavingProfile(true);
       try {
-        finalImage = await uploadAvatar(avatarFile, trimmedSlug);
+        finalImage = await uploadAvatar(avatarFile, photographerId);
         URL.revokeObjectURL(image);
         setImage(finalImage);
         setAvatarFile(null);
@@ -213,7 +220,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
     // Save profile data
     const updatedProfile = {
-      uniqueId: trimmedSlug,
+      uniqueId: photographerId,
       name: trimmedName,
       image: finalImage,
       location: location.trim(),
@@ -223,18 +230,15 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
     saveCustomProfile(updatedProfile);
 
-    // Also update current active session with new name, slug & image
-    loginPhotographer({
-      uniqueId: trimmedSlug,
+    updatePhotographerSession({
       name: trimmedName,
-      email: social.email || session.email,
       image: finalImage,
       location: location.trim(),
     });
 
     setNotification({
       type: 'success',
-      message: '¡Perfil actualizado con éxito! Tu nombre, slug y biografía han sido guardados.',
+      message: '¡Perfil actualizado con éxito! Tu nombre y biografía han sido guardados.',
     });
 
     setTimeout(() => {
@@ -263,7 +267,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
       created = await uploadPhoto(source, {
         title: newPhoto.title.trim(),
         photographer: name || session.name,
-        photographerId: slug || session.uniqueId,
+        photographerId: session.uniqueId,
         category: newPhoto.category,
         year: Number(newPhoto.year) || new Date().getFullYear(),
         featured: newPhoto.featured,
@@ -312,7 +316,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
         return;
       }
     } else {
-      removeCustomPhoto(slug || session.uniqueId, photo.id);
+      removeCustomPhoto(session.uniqueId, photo.id);
     }
     setGalleryPhotos((prev) => prev.filter((p) => p.id !== photo.id));
     setNotification({ type: 'success', message: 'Imagen eliminada de la galería.' });
@@ -330,7 +334,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
         <div className="profile-editor-unauth__card">
           <div className="profile-editor-unauth__icon">🔒</div>
           <h2>Acceso Restringido a Fotógrafos</h2>
-          <p>Debes iniciar sesión con tu cuenta de fotógrafo para modificar tu nombre, slug, biografía y agregar imágenes a tu galería.</p>
+          <p>Debes iniciar sesión con tu cuenta de fotógrafo para modificar tu nombre y biografía y agregar imágenes a tu galería.</p>
           <a href="/login" className="editor-btn editor-btn--primary">
             Iniciar Sesión como Fotógrafo
           </a>
@@ -351,13 +355,13 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
           <div>
             <h1>Panel de Fotógrafo: {name || session.name}</h1>
             <p className="profile-editor__header-sub">
-              ID / Slug: <code>{slug || session.uniqueId}</code> • Sesión activa
+              ID / Slug: <code>{session.uniqueId}</code> • Sesión activa
             </p>
           </div>
         </div>
 
         <div className="profile-editor__header-actions">
-          <a href={`/fotografos/${slug || session.uniqueId}`} className="editor-btn editor-btn--outline" target="_blank" rel="noreferrer">
+          <a href={`/fotografos/${session.uniqueId}`} className="editor-btn editor-btn--outline" target="_blank" rel="noreferrer">
             <span>👁️ Ver Mi Perfil Público</span>
           </a>
         </div>
@@ -381,7 +385,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
             <circle cx="12" cy="7" r="4"></circle>
           </svg>
-          <span>Modificar Perfil (Nombre, Slug, About)</span>
+          <span>Modificar Perfil (Nombre, About)</span>
         </button>
 
         <button
@@ -421,19 +425,17 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
               </div>
 
               <div className="form-field">
-                <label htmlFor="input-slug">Slug / Identificador URL *</label>
+                <label htmlFor="input-slug">Slug / Identificador URL</label>
                 <div className="slug-input-wrapper">
                   <span className="slug-prefix">/fotografos/</span>
                   <input
                     id="input-slug"
                     type="text"
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, '-'))}
-                    placeholder="tu-nombre-o-slug"
-                    required
+                    value={session.uniqueId}
+                    readOnly
                   />
                 </div>
-                <span className="field-hint">Identificador único en la URL de tu página de fotógrafo.</span>
+                <span className="field-hint">Identificador fijo de tu página de fotógrafo.</span>
               </div>
             </div>
 
@@ -545,7 +547,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
             <button type="submit" className="editor-btn editor-btn--primary editor-btn--lg" disabled={savingProfile}>
               {savingProfile ? 'Subiendo foto de perfil…' : '💾 Guardar Cambios del Perfil'}
             </button>
-            <a href={`/fotografos/${slug || session.uniqueId}`} className="editor-btn editor-btn--outline editor-btn--lg">
+            <a href={`/fotografos/${session.uniqueId}`} className="editor-btn editor-btn--outline editor-btn--lg">
               Ver Perfil Actualizado →
             </a>
           </div>
