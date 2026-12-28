@@ -4,11 +4,12 @@
   "version": "0.0.1",
   "scripts": {
     "dev": "astro dev",
-    "dev:host":"astro dev --host",
+    "dev:host": "astro dev --host",
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "process-images": "node process-images.mjs"
+    "process-images": "node process-images.mjs",
+    "migrate:firebase": "node scripts/migrate-to-firebase.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.2",
@@ -26,6 +27,8 @@
     "yet-another-react-lightbox": "^3.32.2"
   },
   "devDependencies": {
+    "firebase-admin": "^14.7.0",
+    "gray-matter": "^4.0.3",
     "sass": "^1.107.0"
   }
 }
