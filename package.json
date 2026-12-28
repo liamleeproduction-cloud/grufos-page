@@ -11,21 +11,26 @@
     "process-images": "node process-images.mjs"
   },
   "dependencies": {
-    "@astrojs/react": "^7.1.10",
-    "@types/react": "^19.3.0",
+    "@astrojs/react": "^7.1.11",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "astro-feather": "^1.0.0",
-    "firebase": "^13.1.0",
+    "firebase": "^13.5.1",
     "pngjs": "^7.0.0",
     "quill": "^2.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-quill-new": "^3.8.3",
-    "sharp": "^0.35.5",
-    "yet-another-react-lightbox": "^3.32.2"
+    "sharp": "^0.35.6",
+    "yet-another-react-lightbox": "^3.33.3"
   },
   "devDependencies": {
-    "sass": "^1.107.0"
+    "sass": "^2.3.0"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "@firebase/util@1.15.4": true,
+    "protobufjs@7.6.6": true
   }
 }
