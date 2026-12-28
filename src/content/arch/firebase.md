@@ -198,8 +198,7 @@ Astro automatically optimizes images through the config:
 // astro.config.mjs
 export default defineConfig({
   integrations: [react()],
-  site: "https://liamleeproduction-cloud.github.io/grufos-page/",
-  base: '/grufos-page/',
+  site: "https://grufos-29e52.web.app",
   images: {
     service: {
       formats: ['webp', 'avif'], // Automatic conversion
@@ -258,7 +257,7 @@ collection: "photos"
 - Sync with Firebase when online
 - Use the mapper functions for consistent data transformation
 - Images are automatically optimized - no manual conversion needed
-- The `base: '/grufos-page/'` config is required for GitHub Pages deployment
+- The site is hosted on Firebase Hosting at `https://grufos-29e52.web.app`
 
 
 

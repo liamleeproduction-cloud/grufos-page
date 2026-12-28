@@ -1,43 +1,35 @@
-# Astro Starter Kit: Minimal
+# GRUFOS
+
+Sitio estático del colectivo fotográfico GRUFOS, construido con Astro y publicado en Firebase Hosting.
+
+Proyecto de Firebase: `grufos-29e52`  
+Sitio: https://grufos-29e52.web.app
+
+## Comandos
+
+Todos los comandos se ejecutan desde la raíz del proyecto:
+
+| Comando | Descripción |
+| :------ | :---------- |
+| `npm install` | Instala las dependencias |
+| `npm run dev` | Servidor de desarrollo en `localhost:4321` |
+| `npm run build` | Genera el sitio de producción en `./dist/` |
+| `npm run preview` | Previsualiza el build |
+| `npm run deploy` | Compila y publica en Firebase Hosting |
+
+## Publicar en Firebase Hosting
+
+1. Inicia sesión en Firebase: `npx -y firebase-tools@latest login`
+2. Confirma el proyecto: `npx -y firebase-tools@latest use`
+3. Publica: `npm run deploy`
+
+Para previsualizar en local con el emulador de Hosting:
 
 ```sh
-npm create astro@latest -- --template minimal
+npm run build
+npx -y firebase-tools@latest emulators:start --only hosting
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+El emulador sirve el sitio en `http://localhost:5000`.
 
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
-```
-
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
-
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
-
-Any static assets, like images, can be placed in the `public/` directory.
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+El código fuente puede seguir en GitHub. El alojamiento y el despliegue del sitio se hacen con Firebase Hosting.
