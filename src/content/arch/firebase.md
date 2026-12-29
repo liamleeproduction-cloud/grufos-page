@@ -306,10 +306,30 @@ with `PUBLIC_FIREBASE_*` env vars.
 Enable Cloud Storage in the Firebase console first, then run `npm run deploy:firebase` to
 enable the email/password sign-in provider and deploy the Firestore and Storage rules.
 
+## Contact form
+
+`/contacto` calls the `submitContact` Cloud Function in `functions/`. The function validates the
+message, stores it in the private `contactMessages` collection, and emails the owner in plain text
+with the visitor as Reply-To. If the email fails, the message stays stored and `emailStatus` records
+`failed` or `skipped`.
+
+Spam protection: App Check (reCAPTCHA Enterprise), a hidden honeypot field, length limits, and hourly
+limits of 5 messages per IP, 3 per email address, and 100 overall. Cloud Functions requires the Blaze plan.
+
+Setup before the first deploy:
+
+1. Register the web app in Firebase App Check with a reCAPTCHA Enterprise key, then put the public
+   site key in `PUBLIC_FIREBASE_APPCHECK_SITE_KEY` (or the fallback in `src/utils/firebase.ts`) before building.
+2. `cd functions && npm install && cp .env.example .env` and fill in the recipient and SMTP settings.
+3. Store the SMTP password or API key: `npx -y firebase-tools@latest functions:secrets:set SMTP_PASSWORD`
+4. Deploy: `npm run deploy:functions`, then rebuild and publish the site.
+5. Optionally add a Firestore TTL policy on `contactRateLimits.expiresAt` and a billing budget alert.
+
 ## Local development with emulators
 
 ```bash
-firebase emulators:start --only auth,firestore,storage
+npm --prefix functions install && npm --prefix functions run build
+npx -y firebase-tools@latest emulators:start --only auth,firestore,storage,functions
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 npm run migrate:firebase
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 PHOTOGRAPHER_PASSWORD=secret123 npm run link:photographer -- jane-doe jane@example.com
 PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev

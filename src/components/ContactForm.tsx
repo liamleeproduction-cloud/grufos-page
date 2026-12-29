@@ -1,74 +1,83 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './ContactForm.scss';
+import {
+  CONTACT_EMAIL_PATTERN,
+  CONTACT_LIMITS,
+  prepareContact,
+  submitContact,
+  type ContactFormData,
+} from '../utils/contact';
 
-interface ContactFormData {
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-}
+const EMPTY_FORM: ContactFormData = {
+  name: '',
+  email: '',
+  subject: '',
+  message: '',
+};
 
-interface ContactFormProps {
-  onSubmit: (data: ContactFormData) => void;
-}
-
-export const ContactForm: React.FC<ContactFormProps> = ({ onSubmit }) => {
-  const [formData, setFormData] = useState<ContactFormData>({
-    name: '',
-    email: '',
-    subject: '',
-    message: '',
-  });
+export const ContactForm: React.FC = () => {
+  const [formData, setFormData] = useState<ContactFormData>(EMPTY_FORM);
+  const [website, setWebsite] = useState('');
+  const [ready, setReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string>('');
 
+  useEffect(() => {
+    setReady(true);
+  }, []);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
+    setFormData((current) => ({ ...current, [name]: value }));
+    setSuccess(false);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const resetForm = () => {
+    setFormData(EMPTY_FORM);
+    setWebsite('');
     setError('');
-    setSubmitting(true);
+    setSuccess(false);
+  };
 
-    const { name, email, subject, message } = formData;
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setError('');
+    setSuccess(false);
 
-    // Simple validation
-    if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
+    const data: ContactFormData = {
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      subject: formData.subject.trim(),
+      message: formData.message.trim(),
+    };
+
+    if (!data.name || !data.email || !data.subject || !data.message) {
       setError('Por favor completa todos los campos.');
-      setSubmitting(false);
       return;
     }
 
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!CONTACT_EMAIL_PATTERN.test(data.email)) {
       setError('Por favor ingresa un correo electrónico válido.');
-      setSubmitting(false);
       return;
     }
 
-    // Call the onSubmit callback (parent can handle form submission)
-    onSubmit(formData);
-    setSuccess(true);
-
-    // Reset form after a delay
-    setTimeout(() => {
-      setFormData({
-        name: '',
-        email: '',
-        subject: '',
-        message: '',
-      });
+    setSubmitting(true);
+    try {
+      await submitContact(data, website);
+      setFormData(EMPTY_FORM);
+      setWebsite('');
+      setSuccess(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo enviar tu mensaje.');
+    } finally {
       setSubmitting(false);
-      setSuccess(false);
-    }, 3000);
+    }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="contact-form">
+    <form onSubmit={handleSubmit} onFocus={prepareContact} method="post" className="contact-form">
       <div className="form-group">
         <label htmlFor="name">Nombre</label>
         <input
@@ -76,6 +85,8 @@ export const ContactForm: React.FC<ContactFormProps> = ({ onSubmit }) => {
           name="name"
           id="name"
           placeholder="Tu nombre"
+          autoComplete="name"
+          maxLength={CONTACT_LIMITS.name}
           value={formData.name}
           onChange={handleChange}
           required
@@ -90,6 +101,8 @@ export const ContactForm: React.FC<ContactFormProps> = ({ onSubmit }) => {
           name="email"
           id="email"
           placeholder="tu@email.com"
+          autoComplete="email"
+          maxLength={CONTACT_LIMITS.email}
           value={formData.email}
           onChange={handleChange}
           required
@@ -104,6 +117,7 @@ export const ContactForm: React.FC<ContactFormProps> = ({ onSubmit }) => {
           name="subject"
           id="subject"
           placeholder="Asunto"
+          maxLength={CONTACT_LIMITS.subject}
           value={formData.subject}
           onChange={handleChange}
           required
@@ -118,6 +132,7 @@ export const ContactForm: React.FC<ContactFormProps> = ({ onSubmit }) => {
           id="message"
           placeholder="Escribe tu mensaje aquí..."
           rows={4}
+          maxLength={CONTACT_LIMITS.message}
           value={formData.message}
           onChange={handleChange}
           required
@@ -125,28 +140,40 @@ export const ContactForm: React.FC<ContactFormProps> = ({ onSubmit }) => {
         ></textarea>
       </div>
 
+      <div className="contact-form__trap" aria-hidden="true">
+        <label htmlFor="website">Sitio web</label>
+        <input
+          type="text"
+          name="website"
+          id="website"
+          tabIndex={-1}
+          autoComplete="off"
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+        />
+      </div>
+
       <div className="form-actions">
         <button
           type="submit"
           className="btn btn--primary"
-          disabled={submitting}
+          disabled={!ready || submitting}
         >
-          {submitting ? 'Enviando...' : 'Enviar mensaje'}
+          <span key={submitting ? 'busy' : 'idle'}>{submitting ? 'Enviando...' : 'Enviar mensaje'}</span>
         </button>
         <button
           type="button"
           className="btn btn--outline"
-          onClick={() => {
-            resetForm();
-          }}
+          onClick={resetForm}
+          disabled={submitting}
         >
           Limpiar
         </button>
       </div>
 
-      {error && <div className="form-error">{error}</div>}
+      {error && <div className="form-error" role="alert">{error}</div>}
       {success && (
-        <div className="form-success">
+        <div className="form-success" role="status">
           ¡Gracias! Tu mensaje ha sido enviado correctamente. Nos pondremos en contacto pronto.
         </div>
       )}
@@ -154,7 +181,4 @@ export const ContactForm: React.FC<ContactFormProps> = ({ onSubmit }) => {
   );
 };
 
-function resetForm() {
-  // Reset will be handled by state in the component
-}
 export default ContactForm;

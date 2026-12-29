@@ -1,4 +1,5 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { getFirestore, connectFirestoreEmulator, type Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, type FirebaseStorage } from 'firebase/storage';
 import { getAuth, connectAuthEmulator, type Auth, type User } from 'firebase/auth';
@@ -15,8 +16,11 @@ const firebaseConfig = {
   appId: env.PUBLIC_FIREBASE_APP_ID ?? '1:519086967675:web:f7bb61a67f104d0d2d4bde',
 };
 
-const useEmulators = env.PUBLIC_FIREBASE_USE_EMULATORS === 'true';
-const emulatorHost = env.PUBLIC_FIREBASE_EMULATOR_HOST ?? '127.0.0.1';
+export const useEmulators = env.PUBLIC_FIREBASE_USE_EMULATORS === 'true';
+export const emulatorHost = env.PUBLIC_FIREBASE_EMULATOR_HOST ?? '127.0.0.1';
+
+// Public reCAPTCHA Enterprise site key registered in Firebase App Check.
+const appCheckSiteKey: string = env.PUBLIC_FIREBASE_APPCHECK_SITE_KEY ?? '';
 
 interface FirebaseServices {
   app: FirebaseApp;
@@ -32,6 +36,18 @@ export function getFirebase(): FirebaseServices {
   if (services) return services;
 
   const app = getApps()[0] ?? initializeApp(firebaseConfig);
+
+  if (appCheckSiteKey && !useEmulators && typeof window !== 'undefined') {
+    if (import.meta.env.DEV) {
+      // Generates a debug token in the browser console to register in the Firebase console.
+      (self as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    }
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  }
+
   const db = getFirestore(app);
   const storage = getStorage(app);
   const auth = getAuth(app);
