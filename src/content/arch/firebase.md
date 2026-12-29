@@ -208,8 +208,7 @@ Astro automatically optimizes images through the config:
 // astro.config.mjs
 export default defineConfig({
   integrations: [react()],
-  site: "https://liamleeproduction-cloud.github.io/grufos-page/",
-  base: '/grufos-page/',
+  site: "https://grufos-29e52.web.app",
   images: {
     service: {
       formats: ['webp', 'avif'], // Automatic conversion
@@ -305,6 +304,12 @@ with `PUBLIC_FIREBASE_*` env vars.
 
 Enable Cloud Storage in the Firebase console first, then run `npm run deploy:firebase` to
 enable the email/password sign-in provider and deploy the Firestore and Storage rules.
+
+## Hosting
+
+The static site is served by Firebase Hosting at https://grufos-29e52.web.app. Run
+`npm run deploy:hosting` to build the site and deploy `dist/` to Firebase Hosting. This
+command deploys only the site; `npm run deploy:firebase` still handles Auth, Firestore and Storage.
 
 ## Local development with emulators
 
