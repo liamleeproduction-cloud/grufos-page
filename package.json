@@ -12,6 +12,7 @@
     "migrate:firebase": "node scripts/migrate-to-firebase.mjs",
     "link:photographer": "node scripts/link-photographer.mjs",
     "deploy:firebase": "npx -y firebase-tools@latest deploy --only auth,firestore,storage",
+    "deploy:functions": "npx -y firebase-tools@latest deploy --only functions",
     "deploy:hosting": "npm run build && npx -y firebase-tools@latest deploy --only hosting"
   },
   "dependencies": {

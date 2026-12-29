@@ -1,6 +1,16 @@
 .contact-form {
   max-width: 600px;
   margin: 0 auto;
+  position: relative;
+
+  // Hidden spam trap; real visitors never see this field.
+  &__trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
 }
 
 .form-group {
