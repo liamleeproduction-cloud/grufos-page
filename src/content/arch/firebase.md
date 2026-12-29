@@ -208,8 +208,7 @@ Astro automatically optimizes images through the config:
 // astro.config.mjs
 export default defineConfig({
   integrations: [react()],
-  site: "https://liamleeproduction-cloud.github.io/grufos-page/",
-  base: '/grufos-page/',
+  site: "https://grufos-29e52.web.app",
   images: {
     service: {
       formats: ['webp', 'avif'], // Automatic conversion
@@ -322,8 +321,15 @@ Setup before the first deploy:
    site key in `PUBLIC_FIREBASE_APPCHECK_SITE_KEY` (or the fallback in `src/utils/firebase.ts`) before building.
 2. `cd functions && npm install && cp .env.example .env` and fill in the recipient and SMTP settings.
 3. Store the SMTP password or API key: `npx -y firebase-tools@latest functions:secrets:set SMTP_PASSWORD`
-4. Deploy: `npm run deploy:functions`, then rebuild and publish the site.
+4. Deploy: `npm run deploy:functions`, then rebuild and publish the site with `npm run deploy:hosting`.
 5. Optionally add a Firestore TTL policy on `contactRateLimits.expiresAt` and a billing budget alert.
+
+## Hosting
+
+The static site is served by Firebase Hosting at https://grufos-29e52.web.app. Run
+`npm run deploy:hosting` to build the site and deploy `dist/` to Firebase Hosting. This
+command deploys only the site. `npm run deploy:firebase` still handles Auth, Firestore and Storage,
+and `npm run deploy:functions` deploys the Cloud Functions.
 
 ## Local development with emulators
 
