@@ -1,4 +1,5 @@
 import React from 'react';
+import PhotographerAvatar from './PhotographerAvatar';
 import './PhotographerCard.scss';
 
 interface Photographer {
@@ -17,7 +18,7 @@ const PhotographerCard: React.FC<Props> = ({ photographer }) => {
   return (
     <a href={`/fotografos/${uniqueId}`} className="photographer-card">
       <div className="photographer-card__image">
-        <img src={image} alt={name} />
+        <PhotographerAvatar photographerId={uniqueId} name={name} fallback={image} />
       </div>
       <h2 className="photographer-card__name">{name}</h2>
       {location ? <p>{location}</p> : null}

@@ -5,6 +5,7 @@ import Layout from '../../layouts/Layout.astro';
 import Gallery from '../../components/Gallery.astro';
 import SocialMedia  from '../../components/SocialMedia/SocialMedia.astro'
 import PhotographerProfileHeader from '../../components/PhotographerProfileHeader.tsx';
+import PhotographerAvatar from '../../components/PhotographerAvatar.tsx';
 
 export async function getStaticPaths() {
   const photographers = await getCollection('photographers');
@@ -43,7 +44,12 @@ if (!photographer.data.active) {
 
   <div class="photographer-content">
     <div class="photographer-avatar-wrap">
-      <img alt={photographer.data.name} src={photographer.data.image} />
+      <PhotographerAvatar
+        photographerId={photographer.data.uniqueId}
+        name={photographer.data.name}
+        fallback={photographer.data.image}
+        client:load
+      />
     </div>
     <h1>{photographer.data.name}</h1>
     {photographer.data.location && <span class="photographer-location-badge">📍 {photographer.data.location}</span>}

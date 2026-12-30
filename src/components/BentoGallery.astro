@@ -1,6 +1,9 @@
 ---
 import { getCollection } from 'astro:content';
 import BentoGalleryComponent from './BentoGalleryComponent.tsx';
-const allPhotos = (await getCollection('photos')).sort(() => Math.random() - 0.5).slice(0, 10);
+// The rest are kept in reserve to replace photos their owners deleted.
+const allPhotos = (await getCollection('photos'))
+  .sort(() => Math.random() - 0.5)
+  .map(({ id, data }) => ({ id, data }));
 ---
 <BentoGalleryComponent photos={allPhotos} client:load />

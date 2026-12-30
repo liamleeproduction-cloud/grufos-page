@@ -26,6 +26,13 @@ rules_version = '2';
 //   - source: string (required, 'upload' for clients, 'seed' for migrations)
 //   - createdAt: int (required, epoch ms)
 //
+// Collection: deletedPhotos
+// Document ID: id of a seeded photo its owner deleted
+// Records that a seeded photo is gone, so the copy built into the static site stays hidden.
+// Fields:
+//   - photographerId: string (required, owner of the deleted photo)
+//   - deletedAt: timestamp (required, server time of the deletion)
+//
 // Collection: photographers
 // Document ID: photographerId
 // Fields written by the migration (clients cannot change them):
@@ -88,11 +95,38 @@ service cloud.firestore {
         && d.updatedAt is int;
     }
 
+    // Must match the fields written by deletePhoto() in src/utils/photoService.ts.
+    function isValidDeletedPhoto() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['photographerId', 'deletedAt'])
+        && d.keys().hasAll(['photographerId', 'deletedAt'])
+        && d.photographerId is string && d.photographerId.size() <= 100
+        && d.deletedAt is timestamp && d.deletedAt == request.time;
+    }
+
+    // A deletion record is only valid in the same batch that removes the owner's seeded photo.
+    function deletesOwnSeededPhoto(photoId) {
+      let path = /databases/$(database)/documents/photos/$(photoId);
+      let photo = get(path).data;
+      return photo.source == 'seed'
+        && photo.photographerId == request.resource.data.photographerId
+        && !existsAfter(path);
+    }
+
     match /photos/{photoId} {
       allow read: if true;
       allow create: if isValidUploadedPhoto(photoId) && isPhotographer(request.resource.data.photographerId);
-      allow delete: if isPhotographer(resource.data.photographerId) && resource.data.source == 'upload';
+      // Owners may delete any of their photos, seeded or uploaded.
+      allow delete: if isPhotographer(resource.data.photographerId);
       allow update: if false;
+    }
+
+    match /deletedPhotos/{photoId} {
+      allow read: if true;
+      allow create: if isValidDeletedPhoto()
+        && isPhotographer(request.resource.data.photographerId)
+        && deletesOwnSeededPhoto(photoId);
+      allow update, delete: if false;
     }
 
     match /photographers/{photographerId} {

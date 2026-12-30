@@ -259,6 +259,10 @@ collection: "photos"
       createdAt: number (ms)
     }
 
+collection: "deletedPhotos"
+  doc: {photoId}            # seeded photo its owner deleted
+    fields: { photographerId: string, deletedAt: timestamp }
+
 collection: "categories"
   doc: {slug}
     fields: { name, slug, description: string }
@@ -269,7 +273,8 @@ collection: "categories"
 `scripts/migrate-to-firebase.mjs` reads `src/content/{categories,photographers,photos}`,
 downloads each image, converts it to WebP with `sharp` (photos max 1920px wide, avatars
 max 800px, quality 82), uploads it to Storage and writes the Firestore documents.
-It is safe to re-run: images that already exist in Storage are reused unless `--force` is passed.
+It is safe to re-run: images that already exist in Storage are reused unless `--force` is passed,
+and seeded photos their owners deleted are skipped.
 
 ```bash
 # Service account JSON from Firebase console > Project settings > Service accounts
@@ -287,20 +292,29 @@ npm run migrate:firebase
    Avatars and gallery photos can only be added by uploading a file.
 2. `ensureAuth()` checks that a photographer is signed in with Firebase Auth.
 3. The WebP blob is uploaded to Storage, then a `photos/{id}` document is written with
-   the download URL and metadata. Deleting a photo removes both.
+   the download URL and metadata. Deleting a photo removes both. Deleting a seeded photo also
+   writes `deletedPhotos/{id}` in the same batch, which hides its Markdown copy in the editor,
+   on the home page and on the photographer's page.
+
+The editor's gallery labels the photo that matches the current avatar as "Foto de perfil".
+`findProfilePhoto()` compares Storage metadata, because the bucket has no CORS setup for reading
+pixels: identical files match by MD5, and uploads record a small color `fingerprint` plus the
+`counterpart` encoding at the other size limit in their custom metadata.
 
 Firebase is initialized lazily in `src/utils/firebase.ts`. The web config can be overridden
 with `PUBLIC_FIREBASE_*` env vars.
 
 ## Security rules
 
-- `firestore.rules`: everyone can read `photos`, `photographers` and `categories`. A
+- `firestore.rules`: everyone can read `photos`, `deletedPhotos`, `photographers` and `categories`. A
   photographer can create `photos` docs for their own `photographerId` that pass field
   validation (`source == "upload"`, `contentType == "image/webp"`, `storagePath` matching the
-  id) and delete only their own uploaded ones. They may only change their own `image`/`imagePath`.
+  id) and delete any of their own photos. A `deletedPhotos` record can only be created in the
+  batch that deletes the owner's seeded photo. They may only change their own `image`/`imagePath`.
 - `storage.rules`: public read. A photographer can upload `image/webp` up to 5MB to their own
-  `photos/{photographerId}/up-*.webp` and `photographers/{id}/avatar.webp`. Seeded images can
-  only be changed by the migration script (admin SDK).
+  `photos/{photographerId}/up-*.webp` and `photographers/{id}/avatar.webp`, and delete any image
+  in their own `photos/{photographerId}/` folder. Seeded images can only be written by the
+  migration script (admin SDK).
 
 Enable Cloud Storage in the Firebase console first, then run `npm run deploy:firebase` to
 enable the email/password sign-in provider and deploy the Firestore and Storage rules.
@@ -346,5 +360,9 @@ PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
 ## Development Tips
 
 - Profile text is still stored in `localStorage`; photos and avatars go to Firebase.
-- Public pages still read the Markdown collections at build time.
+- `/fotografos` and each photographer's page load the profile image from `photographers/{id}.image`
+  in the browser (`src/components/PhotographerAvatar.tsx`), so a new avatar appears without a rebuild.
+  The Markdown image is only a fallback when Firebase has none or cannot be reached.
+- The rest of the public pages still read the Markdown collections at build time, minus the
+  seeded photos listed in `deletedPhotos`.
 - Use the mapper functions in `src/utils/firebase-types.ts` for consistent data transformation.

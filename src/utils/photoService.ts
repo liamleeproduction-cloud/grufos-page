@@ -1,8 +1,18 @@
-import { collection, deleteDoc, doc, getDocs, query, setDoc, where } from 'firebase/firestore';
-import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { deleteObject, getDownloadURL, getMetadata, ref, uploadBytes } from 'firebase/storage';
 import { ensureAuth, getFirebase } from './firebase';
-import { mapFirebaseToPhoto, type FirebasePhoto } from './firebase-types';
-import { imageToWebp } from './imageToWebp';
+import { mapFirebaseToPhoto, type FirebasePhoto, type FirebasePhotographer } from './firebase-types';
+import { encodingKey, fingerprintDistance, imageToWebp } from './imageToWebp';
 import type { CustomPhoto } from './profileStorage';
 
 // Keep in sync with storage.rules.
@@ -26,17 +36,26 @@ async function convertAndUpload(source: Blob, storagePath: string, maxWidth: num
   if (source.size > MAX_SOURCE_BYTES) {
     throw new Error('La imagen excede el límite de 20MB.');
   }
-  const webp = await imageToWebp(source, { maxWidth });
+  // Stored images can't be read back as pixels (no bucket CORS), so record what
+  // findProfilePhoto() needs to recognize the same picture as avatar and gallery photo.
+  const webp = await imageToWebp(source, {
+    maxWidth,
+    identify: true,
+    counterpartMaxWidth: maxWidth === AVATAR_MAX_WIDTH ? PHOTO_MAX_WIDTH : AVATAR_MAX_WIDTH,
+  });
   if (webp.blob.size > MAX_WEBP_BYTES) {
     throw new Error('La imagen convertida a WebP supera 5MB. Usa una imagen más pequeña.');
   }
 
   await ensureAuth();
   const objectRef = ref(getFirebase().storage, storagePath);
+  const customMetadata: Record<string, string> = { width: String(webp.width), height: String(webp.height) };
+  if (webp.fingerprint) customMetadata.fingerprint = webp.fingerprint;
+  if (webp.counterpart) customMetadata.counterpart = webp.counterpart;
   await uploadBytes(objectRef, webp.blob, {
     contentType: 'image/webp',
     cacheControl: CACHE_CONTROL,
-    customMetadata: { width: String(webp.width), height: String(webp.height) },
+    customMetadata,
   });
   const url = await getDownloadURL(objectRef);
   return { objectRef, url, ...webp };
@@ -94,6 +113,104 @@ export async function uploadAvatar(source: Blob, photographerId: string): Promis
   return url;
 }
 
+/** Returns the profile image URL stored in `photographers/{id}.image`, keyed by photographer id. */
+export async function getProfileImages(): Promise<Map<string, string>> {
+  const snap = await getDocs(collection(getFirebase().db, 'photographers'));
+  const images = new Map<string, string>();
+  for (const d of snap.docs) {
+    const { image } = d.data() as Partial<FirebasePhotographer>;
+    if (typeof image === 'string' && /^https?:\/\//.test(image)) images.set(d.id, image);
+  }
+  return images;
+}
+
+interface ImageIdentity {
+  md5?: string;
+  width: number;
+  height: number;
+  encoding: string;
+  fingerprint?: string;
+  counterpart?: string;
+}
+
+// Largest mean color difference still treated as the same picture.
+const MAX_FINGERPRINT_DISTANCE = 6;
+
+// Keyed by download URL, which changes whenever an avatar is replaced.
+const identities = new Map<string, Promise<ImageIdentity>>();
+
+function getImageIdentity(url: string, storagePath: string): Promise<ImageIdentity> {
+  let identity = identities.get(url);
+  if (!identity) {
+    identity = getMetadata(ref(getFirebase().storage, storagePath)).then((meta) => {
+      const custom = meta.customMetadata ?? {};
+      const width = Number(custom.width) || 0;
+      const height = Number(custom.height) || 0;
+      return {
+        md5: meta.md5Hash,
+        width,
+        height,
+        encoding: encodingKey(width, height, meta.size),
+        fingerprint: custom.fingerprint,
+        counterpart: custom.counterpart,
+      };
+    });
+    identity.catch(() => identities.delete(url));
+    identities.set(url, identity);
+  }
+  return identity;
+}
+
+function sameShape(a: { width?: number; height?: number }, b: { width?: number; height?: number }): boolean {
+  if (!a.width || !a.height || !b.width || !b.height) return false;
+  const ratio = a.width / a.height / (b.width / b.height);
+  return Math.abs(ratio - 1) < 0.02;
+}
+
+/** Lower is closer; Infinity means the images differ. */
+function imageDistance(avatar: ImageIdentity, photo: ImageIdentity): number {
+  if (avatar.md5 && avatar.md5 === photo.md5) return -1;
+  if (avatar.fingerprint && photo.fingerprint) {
+    const distance = fingerprintDistance(avatar.fingerprint, photo.fingerprint);
+    return distance <= MAX_FINGERPRINT_DISTANCE ? distance : Infinity;
+  }
+  // One side predates fingerprints: compare with its exact encoding instead.
+  if (avatar.counterpart === photo.encoding || photo.counterpart === avatar.encoding) return 0;
+  return Infinity;
+}
+
+type GalleryPhoto = Pick<CustomPhoto, 'id' | 'image' | 'storagePath' | 'source' | 'width' | 'height' | 'sizeBytes'>;
+
+/** Returns the id of the gallery photo showing the same picture as the avatar, if any. */
+export async function findProfilePhoto(
+  photographerId: string,
+  avatarUrl: string,
+  photos: GalleryPhoto[],
+): Promise<string | null> {
+  const avatarPath = `photographers/${photographerId}/avatar.webp`;
+  if (!avatarUrl.includes(encodeURIComponent(avatarPath))) return null;
+
+  const avatar = await getImageIdentity(avatarUrl, avatarPath);
+  const candidates = photos.filter((photo): photo is GalleryPhoto & { storagePath: string } => {
+    if (!photo.storagePath || !sameShape(avatar, photo)) return false;
+    const encoding = encodingKey(photo.width ?? 0, photo.height ?? 0, photo.sizeBytes ?? 0);
+    if (encoding === avatar.encoding || encoding === avatar.counterpart) return true;
+    // Seeded photos carry no identifying metadata.
+    if (photo.source !== 'upload') return false;
+    return Boolean(avatar.fingerprint) || (photo.width ?? 0) > AVATAR_MAX_WIDTH;
+  });
+
+  const distances = await Promise.all(
+    candidates.map((photo) =>
+      getImageIdentity(photo.image, photo.storagePath)
+        .then((identity) => imageDistance(avatar, identity))
+        .catch(() => Infinity),
+    ),
+  );
+  const closest = Math.min(...distances);
+  return closest === Infinity ? null : candidates[distances.indexOf(closest)].id;
+}
+
 export async function getPhotosByPhotographer(photographerId: string): Promise<CustomPhoto[]> {
   const snap = await getDocs(
     query(collection(getFirebase().db, 'photos'), where('photographerId', '==', photographerId)),
@@ -103,10 +220,31 @@ export async function getPhotosByPhotographer(photographerId: string): Promise<C
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export async function deletePhoto(photo: Pick<CustomPhoto, 'id' | 'storagePath'>): Promise<void> {
+/** Ids of seeded photos their owners deleted, for one photographer or for everyone. */
+export async function getDeletedPhotoIds(photographerId?: string): Promise<Set<string>> {
+  const deleted = collection(getFirebase().db, 'deletedPhotos');
+  const snap = await getDocs(photographerId ? query(deleted, where('photographerId', '==', photographerId)) : deleted);
+  return new Set(snap.docs.map((d) => d.id));
+}
+
+export async function deletePhoto(
+  photo: Pick<CustomPhoto, 'id' | 'storagePath' | 'photographerId' | 'source'>,
+): Promise<void> {
   await ensureAuth();
   const { db, storage } = getFirebase();
-  await deleteDoc(doc(db, 'photos', photo.id));
+  const photoRef = doc(db, 'photos', photo.id);
+  if (photo.source === 'seed') {
+    // Seeded photos are also built into the static site, so record the deletion to hide them there.
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'deletedPhotos', photo.id), {
+      photographerId: photo.photographerId,
+      deletedAt: serverTimestamp(),
+    });
+    batch.delete(photoRef);
+    await batch.commit();
+  } else {
+    await deleteDoc(photoRef);
+  }
   if (photo.storagePath) {
     await deleteObject(ref(storage, photo.storagePath)).catch((err) => {
       if (err?.code !== 'storage/object-not-found') throw err;

@@ -37,7 +37,8 @@ async function buildSession(user: User, refreshToken = false): Promise<Photograp
     uniqueId,
     name: custom?.name || data.name || user.displayName || uniqueId,
     email: user.email ?? '',
-    image: custom?.image || data.image || user.photoURL || '',
+    // The avatar lives in Firebase; a copy in localStorage may be stale.
+    image: data.image || custom?.image || user.photoURL || '',
     location: custom?.location || data.location || '',
   };
 }

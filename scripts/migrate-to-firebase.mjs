@@ -192,7 +192,13 @@ async function main() {
   }
 
   console.log(`Photos (${photos.length})`);
+  // Photos their owners deleted from the profile editor stay deleted.
+  const deleted = db ? new Set((await db.collection('deletedPhotos').get()).docs.map((d) => d.id)) : new Set();
   for (const { id, data } of photos) {
+    if (deleted.has(id)) {
+      console.log(`  photo ${id}: skipped (deleted by its owner)`);
+      continue;
+    }
     try {
       const img = await storeImage(
         bucket,

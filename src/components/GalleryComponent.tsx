@@ -9,8 +9,10 @@ import "./GalleryComponent.scss";
 import "../styles/lightbox.scss";
 import { getCustomPhotos, PHOTOS_UPDATE_EVENT } from "../utils/profileStorage";
 import { toLightboxSlide } from "../utils/photoLightbox";
+import { useDeletedPhotoIds } from "../utils/deletedPhotos";
 
 interface Photo {
+  id?: string;
   data: {
     image: string;
     title: string;
@@ -31,8 +33,10 @@ const GalleryComponent: React.FC<GalleryProps> = ({ photos: initialPhotos, type,
   const [currentIndex, setCurrentIndex] = useState(0);
   const [orientation, setOrientation] = useState<string[]>([]);
   const [displayPhotos, setDisplayPhotos] = useState<Photo[]>(initialPhotos);
+  const deletedIds = useDeletedPhotoIds(photographerId);
 
   useEffect(() => {
+    const keptPhotos = initialPhotos.filter((photo) => !photo.id || !deletedIds.has(photo.id));
     const loadPhotos = () => {
       if (photographerId) {
         const custom = getCustomPhotos(photographerId);
@@ -46,11 +50,11 @@ const GalleryComponent: React.FC<GalleryProps> = ({ photos: initialPhotos, type,
               year: cp.year,
             },
           }));
-          setDisplayPhotos([...customConverted, ...initialPhotos]);
+          setDisplayPhotos([...customConverted, ...keptPhotos]);
           return;
         }
       }
-      setDisplayPhotos(initialPhotos);
+      setDisplayPhotos(keptPhotos);
     };
 
     loadPhotos();
@@ -63,7 +67,21 @@ const GalleryComponent: React.FC<GalleryProps> = ({ photos: initialPhotos, type,
     return () => {
       window.removeEventListener(PHOTOS_UPDATE_EVENT, handleUpdate);
     };
-  }, [photographerId, initialPhotos]);
+  }, [photographerId, initialPhotos, deletedIds]);
+
+  // The profile header fills the photographer's name with a gallery image; replace it if that photo was deleted.
+  useEffect(() => {
+    const fill = document.querySelector(".photographer-header defs image");
+    const href = fill?.getAttribute("href");
+    const isDeleted = (photo: Photo) => Boolean(photo.id && deletedIds.has(photo.id));
+    if (fill && href && initialPhotos.some((photo) => isDeleted(photo) && photo.data.image === href)) {
+      const replacement = initialPhotos.find((photo) => !isDeleted(photo))?.data.image;
+      fill.setAttribute("href", replacement ?? "");
+      const text = document.querySelector<SVGTextElement>(".photographer-header svg text");
+      // Keep the name visible once the gallery is empty.
+      if (!replacement && text) text.style.fill = "#3f3f46";
+    }
+  }, [deletedIds, initialPhotos]);
 
   useEffect(() => {
     const ori = Array(displayPhotos.length)

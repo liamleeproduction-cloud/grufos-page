@@ -476,6 +476,11 @@
     border-color: rgba(255, 255, 255, 0.2);
   }
 
+  &--profile,
+  &--profile:hover {
+    border-color: rgba(255, 255, 255, 0.7);
+  }
+
   &__img-box {
     position: relative;
     width: 100%;
@@ -501,6 +506,10 @@
     padding: 0.15rem 0.45rem;
     border-radius: 3px;
     text-transform: uppercase;
+
+    &--profile {
+      background: #ffffff;
+    }
   }
 
   &__info {
@@ -543,9 +552,14 @@
     font-family: inherit;
     transition: all 0.15s ease;
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: #ef4444;
       color: #ffffff;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: wait;
     }
   }
 }

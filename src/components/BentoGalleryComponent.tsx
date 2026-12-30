@@ -8,8 +8,12 @@ import "yet-another-react-lightbox/plugins/counter.css";
 import "./BentoGallery.scss";
 import "../styles/lightbox.scss";
 import { toLightboxSlide } from "../utils/photoLightbox";
+import { useDeletedPhotoIds } from "../utils/deletedPhotos";
+
+const VISIBLE_PHOTOS = 10;
 
 interface Photo {
+  id: string;
   data: {
     image: string;
     title: string;
@@ -24,7 +28,9 @@ interface GalleryProps {
   photos: Photo[];
 }
 
-const BentoGalleryComponent: React.FC<GalleryProps> = ({ photos }) => {
+const BentoGalleryComponent: React.FC<GalleryProps> = ({ photos: allPhotos }) => {
+  const deletedIds = useDeletedPhotoIds();
+  const photos = allPhotos.filter((photo) => !deletedIds.has(photo.id)).slice(0, VISIBLE_PHOTOS);
   const [open, setOpen] = React.useState(false);
   const [currentIndex, setCurrentIndex] = React.useState(0);
   const [shuffledClassNames, setShuffledClassNames] = React.useState<string[]>(
@@ -57,7 +63,7 @@ const BentoGalleryComponent: React.FC<GalleryProps> = ({ photos }) => {
 
     setTemplateBento(selected)
 
-  }, [photos]);
+  }, [allPhotos]);
 
   const handleImageClick = (index: number) => {
     setCurrentIndex(index);

@@ -18,6 +18,8 @@ import {
   uploadPhoto,
   uploadAvatar,
   getPhotosByPhotographer,
+  getDeletedPhotoIds,
+  findProfilePhoto,
   deletePhoto,
 } from '../utils/photoService';
 import { describeFirebaseError } from '../utils/firebase';
@@ -50,6 +52,10 @@ export interface PhotoItem {
   featured?: boolean;
   isCustom?: boolean;
   storagePath?: string;
+  source?: CustomPhoto['source'];
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
 }
 
 const toPhotoItem = (cp: CustomPhoto, isCustom: boolean): PhotoItem => ({
@@ -62,6 +68,10 @@ const toPhotoItem = (cp: CustomPhoto, isCustom: boolean): PhotoItem => ({
   featured: cp.featured,
   isCustom,
   storagePath: cp.storagePath,
+  source: cp.source,
+  width: cp.width,
+  height: cp.height,
+  sizeBytes: cp.sizeBytes,
 });
 
 interface Props {
@@ -99,6 +109,8 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profilePhotoId, setProfilePhotoId] = useState<string | null>(null);
+  const [deletingIds, setDeletingIds] = useState<string[]>([]);
 
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -124,6 +136,24 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
     };
   }, []);
 
+  const ownerId = session?.uniqueId;
+  const savedAvatar = session?.image;
+  useEffect(() => {
+    if (activeTab !== 'gallery' || !ownerId || !savedAvatar) return;
+    let cancelled = false;
+    findProfilePhoto(ownerId, savedAvatar, galleryPhotos)
+      .catch((err) => {
+        console.error('Error matching the profile photo:', err);
+        return null;
+      })
+      .then((id) => {
+        if (!cancelled) setProfilePhotoId(id);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, ownerId, savedAvatar, galleryPhotos]);
+
   const loadPhotographerData = (owner: PhotographerSession) => {
     const photographerId = owner.uniqueId;
     // 1. Base data from initial build
@@ -133,7 +163,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
     setName(custom?.name ?? base?.name ?? owner.name);
     setAbout(custom?.about ?? base?.about ?? '');
-    setImage(custom?.image ?? (owner.image || base?.image) ?? '');
+    setImage(owner.image || base?.image || '');
     setLocation(custom?.location ?? base?.location ?? owner.location ?? '');
     setSocial({
       instagram: custom?.social?.instagram ?? base?.social?.instagram ?? '',
@@ -153,14 +183,21 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
     setGalleryPhotos(mergedPhotos);
 
-    // 4. Photos stored in Firebase replace the build-time copies with the same id
-    getPhotosByPhotographer(photographerId)
-      .then((remote) => {
-        if (remote.length === 0) return;
+    // 4. Photos stored in Firebase replace the build-time copies with the same id,
+    // and build-time copies of deleted photos are dropped
+    Promise.all([
+      getPhotosByPhotographer(photographerId),
+      getDeletedPhotoIds(photographerId).catch((err) => {
+        console.error('Error loading deleted photos from Firebase:', err);
+        return new Set<string>();
+      }),
+    ])
+      .then(([remote, deletedIds]) => {
+        if (remote.length === 0 && deletedIds.size === 0) return;
         const remoteIds = new Set(remote.map((p) => p.id));
         setGalleryPhotos((prev) => [
           ...remote.map((p) => toPhotoItem(p, p.source === 'upload')),
-          ...prev.filter((p) => !remoteIds.has(p.id)),
+          ...prev.filter((p) => !remoteIds.has(p.id) && !deletedIds.has(p.id)),
         ]);
       })
       .catch((err) => console.error('Error loading photos from Firebase:', err));
@@ -311,17 +348,27 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
   };
 
   const handleDeletePhoto = async (photo: PhotoItem) => {
-    if (!session) return;
+    if (!session || deletingIds.includes(photo.id)) return;
     if (photo.storagePath) {
+      setDeletingIds((prev) => [...prev, photo.id]);
       try {
         await deletePhoto(photo);
       } catch (err) {
         console.error('Error deleting photo:', err);
         setNotification({ type: 'error', message: `No se pudo eliminar la imagen de Firebase: ${describeFirebaseError(err)}` });
         return;
+      } finally {
+        setDeletingIds((prev) => prev.filter((id) => id !== photo.id));
       }
-    } else {
+    } else if (photo.isCustom) {
       removeCustomPhoto(session.uniqueId, photo.id);
+    } else {
+      // A build-time copy can only be deleted through its Firebase record.
+      setNotification({
+        type: 'error',
+        message: 'Esta imagen aún no está disponible en Firebase. Recarga la página e inténtalo de nuevo.',
+      });
+      return;
     }
     setGalleryPhotos((prev) => prev.filter((p) => p.id !== photo.id));
     setNotification({ type: 'success', message: 'Imagen eliminada de la galería.' });
@@ -638,10 +685,17 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
             ) : (
               <div className="gallery-grid-editor">
                 {galleryPhotos.map((photo) => (
-                  <div key={photo.id} className="gallery-item-editor">
+                  <div
+                    key={photo.id}
+                    className={`gallery-item-editor ${photo.id === profilePhotoId ? 'gallery-item-editor--profile' : ''}`}
+                  >
                     <div className="gallery-item-editor__img-box">
                       <img src={photo.image} alt={photo.title} />
-                      {photo.isCustom && <span className="custom-badge">Agregada por ti</span>}
+                      {photo.id === profilePhotoId ? (
+                        <span className="custom-badge custom-badge--profile">Foto de perfil</span>
+                      ) : (
+                        photo.isCustom && <span className="custom-badge">Agregada por ti</span>
+                      )}
                     </div>
                     <div className="gallery-item-editor__info">
                       <h4>{photo.title}</h4>
@@ -650,16 +704,15 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
                         <span className="year">{photo.year}</span>
                       </div>
                     </div>
-                    {photo.isCustom && (
-                      <button
-                        type="button"
-                        className="delete-photo-btn"
-                        onClick={() => handleDeletePhoto(photo)}
-                        title="Eliminar esta foto agregada"
-                      >
-                        🗑️ Eliminar
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="delete-photo-btn"
+                      onClick={() => handleDeletePhoto(photo)}
+                      disabled={deletingIds.includes(photo.id)}
+                      title="Eliminar esta foto"
+                    >
+                      {deletingIds.includes(photo.id) ? 'Eliminando…' : '🗑️ Eliminar'}
+                    </button>
                   </div>
                 ))}
               </div>

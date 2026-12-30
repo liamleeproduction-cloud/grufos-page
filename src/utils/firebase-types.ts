@@ -111,5 +111,8 @@ export function mapFirebaseToPhoto(firebasePhoto: FirebasePhoto): CustomPhoto {
     createdAt: firebasePhoto.createdAt,
     storagePath: firebasePhoto.storagePath,
     source: firebasePhoto.source,
+    width: firebasePhoto.width,
+    height: firebasePhoto.height,
+    sizeBytes: firebasePhoto.sizeBytes,
   };
 }

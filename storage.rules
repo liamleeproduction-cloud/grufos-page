@@ -19,9 +19,10 @@ service firebase.storage {
 
     match /photos/{photographerId}/{fileName} {
       allow read: if true;
-      // Seeded photos (e.g. 001.webp) can only be changed by the migration script.
+      // Seeded photos (e.g. 001.webp) can only be written by the migration script.
       allow create: if isPhotographer(photographerId) && isWebpUpload() && fileName.matches('up-[a-z0-9-]+\\.webp');
-      allow delete: if isPhotographer(photographerId) && fileName.matches('up-[a-z0-9-]+\\.webp');
+      // Owners may delete any photo in their own folder, seeded or uploaded.
+      allow delete: if isPhotographer(photographerId);
     }
 
     match /photographers/{photographerId}/avatar.webp {
