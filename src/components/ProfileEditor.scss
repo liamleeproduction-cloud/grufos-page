@@ -250,8 +250,9 @@
 .slug-input-wrapper {
   display: flex;
   align-items: center;
-  background: #000000;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: not-allowed;
   border-radius: 6px;
   overflow: hidden;
 
@@ -264,14 +265,13 @@
     white-space: nowrap;
   }
 
-  input {
-    border: none;
-    border-radius: 0;
-    background: transparent;
-
-    &:focus {
-      box-shadow: none;
-    }
+  .slug-value {
+    padding: 0 0.9rem;
+    color: #a1a1aa;
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -280,19 +280,21 @@
   color: #52525b;
 }
 
-.file-upload-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.4rem;
-  font-size: 0.775rem;
-  color: #71717a;
+.form-field .file-input {
+  padding: 0.5rem;
+  color: #a1a1aa;
+  font-size: 0.85rem;
+  cursor: pointer;
 
-  .file-input-compact {
-    font-size: 0.75rem;
-    padding: 0.2rem;
-    border: none;
-    background: transparent;
+  &::file-selector-button {
+    margin-right: 0.75rem;
+    padding: 0.2rem 0.85rem;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+    color: #ffffff;
+    font-family: inherit;
+    cursor: pointer;
   }
 }
 
@@ -433,29 +435,6 @@
 }
 
 /* Gallery Manager */
-.preset-buttons {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.preset-btn {
-  padding: 0.5rem 0.85rem;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #a1a1aa;
-  font-size: 0.8rem;
-  cursor: pointer;
-  font-family: inherit;
-  transition: all 0.2s ease;
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.2);
-    color: #ffffff;
-  }
-}
-
 .new-photo-preview {
   margin: 1rem 0;
   display: flex;

@@ -284,7 +284,7 @@ npm run migrate:firebase
 
 1. `imageToWebp()` (`src/utils/imageToWebp.ts`) decodes the file in the browser and re-encodes
    it with `canvas.toBlob(..., 'image/webp', 0.82)`, capped at 1920px wide (800px for avatars).
-   Image URLs are fetched first and converted the same way (the host must allow CORS).
+   Avatars and gallery photos can only be added by uploading a file.
 2. `ensureAuth()` checks that a photographer is signed in with Firebase Auth.
 3. The WebP blob is uploaded to Storage, then a `photos/{id}` document is written with
    the download URL and metadata. Deleting a photo removes both.

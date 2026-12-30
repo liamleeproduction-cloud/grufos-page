@@ -21,7 +21,6 @@ import {
   deletePhoto,
 } from '../utils/photoService';
 import { describeFirebaseError } from '../utils/firebase';
-import { fetchImageBlob } from '../utils/imageToWebp';
 import './ProfileEditor.scss';
 // Quill CSS — loaded globally so styles apply even after lazy load
 import 'quill/dist/quill.snow.css';
@@ -173,22 +172,26 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
     if (file.size > MAX_SOURCE_BYTES) {
       setNotification({ type: 'error', message: 'La imagen excede el límite de 20MB.' });
+      e.target.value = '';
       return;
     }
 
     const previewUrl = URL.createObjectURL(file);
     if (target === 'avatar') {
+      if (avatarFile) URL.revokeObjectURL(image);
       setAvatarFile(file);
       setImage(previewUrl);
     } else {
+      if (photoFile) URL.revokeObjectURL(newPhoto.image);
       setPhotoFile(file);
       setNewPhoto((prev) => ({ ...prev, image: previewUrl }));
     }
   };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!session) return;
+    const avatarInput = e.currentTarget.querySelector<HTMLInputElement>('#input-image');
 
     const trimmedName = name.trim();
     const photographerId = session.uniqueId;
@@ -206,6 +209,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
         URL.revokeObjectURL(image);
         setImage(finalImage);
         setAvatarFile(null);
+        if (avatarInput) avatarInput.value = '';
       } catch (err) {
         console.error('Error uploading avatar:', err);
         setNotification({
@@ -246,25 +250,25 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
     }, 4000);
   };
 
-  const handleAddPhoto = async (e: React.FormEvent) => {
+  const handleAddPhoto = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!session || uploadingPhoto) return;
+    const photoInput = e.currentTarget.querySelector<HTMLInputElement>('#photo-image');
 
     if (!newPhoto.title.trim()) {
       setNotification({ type: 'error', message: 'Por favor ingresa un título para la imagen.' });
       return;
     }
 
-    if (!newPhoto.image.trim()) {
-      setNotification({ type: 'error', message: 'Por favor ingresa una URL de imagen o sube un archivo.' });
+    if (!photoFile) {
+      setNotification({ type: 'error', message: 'Por favor selecciona una imagen para subir.' });
       return;
     }
 
     setUploadingPhoto(true);
     let created: CustomPhoto;
     try {
-      const source = photoFile ?? (await fetchImageBlob(newPhoto.image.trim()));
-      created = await uploadPhoto(source, {
+      created = await uploadPhoto(photoFile, {
         title: newPhoto.title.trim(),
         photographer: name || session.name,
         photographerId: session.uniqueId,
@@ -285,8 +289,9 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
     setGalleryPhotos((prev) => [toPhotoItem(created, true), ...prev]);
 
-    if (photoFile) URL.revokeObjectURL(newPhoto.image);
+    URL.revokeObjectURL(newPhoto.image);
     setPhotoFile(null);
+    if (photoInput) photoInput.value = '';
     setNewPhoto({
       title: '',
       category: 'Nature',
@@ -425,15 +430,10 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
               </div>
 
               <div className="form-field">
-                <label htmlFor="input-slug">Slug / Identificador URL</label>
-                <div className="slug-input-wrapper">
+                <label id="slug-label">Slug / Identificador URL</label>
+                <div className="slug-input-wrapper notranslate" translate="no" role="group" aria-labelledby="slug-label">
                   <span className="slug-prefix">/fotografos/</span>
-                  <input
-                    id="input-slug"
-                    type="text"
-                    value={session.uniqueId}
-                    readOnly
-                  />
+                  <span className="slug-value">{session.uniqueId}</span>
                 </div>
                 <span className="field-hint">Identificador fijo de tu página de fotógrafo.</span>
               </div>
@@ -455,23 +455,14 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
                 <label htmlFor="input-image">Foto de Perfil (Avatar)</label>
                 <input
                   id="input-image"
-                  type="text"
-                  value={avatarFile ? avatarFile.name : image}
-                  onChange={(e) => {
-                    setAvatarFile(null);
-                    setImage(e.target.value);
-                  }}
-                  placeholder="URL de la imagen (https://...)"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleFileUpload(e, 'avatar')}
+                  className="file-input"
                 />
-                <div className="file-upload-row">
-                  <span>o subir archivo:</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleFileUpload(e, 'avatar')}
-                    className="file-input-compact"
-                  />
-                </div>
+                <span className="field-hint">
+                  {avatarFile ? 'Guarda los cambios para subir la nueva foto.' : 'Selecciona una imagen de tu equipo.'}
+                </span>
               </div>
             </div>
           </div>
@@ -610,45 +601,13 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
                 </div>
 
                 <div className="form-field">
-                  <label>Opciones rápidas</label>
-                  <div className="preset-buttons">
-                    <button
-                      type="button"
-                      className="preset-btn"
-                      onClick={() => {
-                        setPhotoFile(null);
-                        setNewPhoto({
-                          ...newPhoto,
-                          image: `https://picsum.photos/seed/${Math.floor(Math.random() * 900) + 100}/1200/800`,
-                        });
-                      }}
-                    >
-                      🎲 Imagen Aleatoria HD
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="photo-image">URL de la Imagen *</label>
-                <input
-                  id="photo-image"
-                  type="text"
-                  value={photoFile ? photoFile.name : newPhoto.image}
-                  onChange={(e) => {
-                    setPhotoFile(null);
-                    setNewPhoto({ ...newPhoto, image: e.target.value });
-                  }}
-                  placeholder="https://images.unsplash.com/... o https://picsum.photos/..."
-                  required
-                />
-                <div className="file-upload-row">
-                  <span>o selecciona un archivo local de tu equipo:</span>
+                  <label htmlFor="photo-image">Imagen *</label>
                   <input
+                    id="photo-image"
                     type="file"
                     accept="image/*"
                     onChange={(e) => handleFileUpload(e, 'photo')}
-                    className="file-input-compact"
+                    className="file-input"
                   />
                 </div>
               </div>

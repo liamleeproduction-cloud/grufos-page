@@ -41,15 +41,3 @@ export async function imageToWebp(
     bitmap.close();
   }
 }
-
-// Fetches a remote image so it can be converted; the host must allow CORS.
-export async function fetchImageBlob(url: string): Promise<Blob> {
-  let res: Response;
-  try {
-    res = await fetch(url, { mode: 'cors' });
-  } catch {
-    throw new Error('No se pudo descargar la imagen desde esa URL (el servidor no permite CORS). Descárgala y súbela como archivo.');
-  }
-  if (!res.ok) throw new Error(`No se pudo descargar la imagen (HTTP ${res.status}).`);
-  return res.blob();
-}
