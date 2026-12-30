@@ -61,7 +61,9 @@ async function notifyOwner(contact: ContactMessage): Promise<'sent' | 'skipped' 
     await transport.sendMail(notificationEmail(contact, to, from));
     return 'sent';
   } catch (err) {
-    logger.error('Contact notification failed', { message: (err as Error).message });
+    // The Firebase logger overwrites a `message` field, so the cause goes under `reason`.
+    const { code, responseCode, message } = err as { code?: string; responseCode?: number; message?: string };
+    logger.error('Contact notification failed', { code, responseCode, reason: message });
     return 'failed';
   }
 }
@@ -69,7 +71,8 @@ async function notifyOwner(contact: ContactMessage): Promise<'sent' | 'skipped' 
 export const submitContact = onCall(
   {
     region: 'us-central1',
-    enforceAppCheck: !isEmulator,
+    // App Check is not configured on this project, so requiring it rejects every contact request.
+    enforceAppCheck: false,
     maxInstances: 5,
     timeoutSeconds: 60,
     memory: '256MiB',
@@ -108,7 +111,7 @@ export const submitContact = onCall(
 
     const emailStatus = await notifyOwner(contact);
     await messageRef.update({ emailStatus }).catch((err) => {
-      logger.error('Could not record contact email status', { message: (err as Error).message });
+      logger.error('Could not record contact email status', { reason: (err as Error).message });
     });
 
     return { ok: true };

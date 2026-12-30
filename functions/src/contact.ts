@@ -78,7 +78,7 @@ export function notificationEmail(contact: ContactMessage, to: string, from: str
     to,
     from,
     replyTo: { name: contact.name, address: contact.email },
-    subject: `[GRUFOS] ${contact.subject}`,
+    subject: `[GRUFOS CONTACT FORM] ${contact.subject}`,
     text: [
       `Nombre: ${contact.name}`,
       `Correo: ${contact.email}`,

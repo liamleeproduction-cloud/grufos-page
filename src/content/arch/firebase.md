@@ -312,15 +312,17 @@ message, stores it in the private `contactMessages` collection, and emails the o
 with the visitor as Reply-To. If the email fails, the message stays stored and `emailStatus` records
 `failed` or `skipped`.
 
-Spam protection: App Check (reCAPTCHA Enterprise), a hidden honeypot field, length limits, and hourly
+Spam protection: a hidden honeypot field, length limits, and hourly
 limits of 5 messages per IP, 3 per email address, and 100 overall. Cloud Functions requires the Blaze plan.
 
 Setup before the first deploy:
 
-1. Register the web app in Firebase App Check with a reCAPTCHA Enterprise key, then put the public
-   site key in `PUBLIC_FIREBASE_APPCHECK_SITE_KEY` (or the fallback in `src/utils/firebase.ts`) before building.
+1. Optional: register the web app in Firebase App Check with a reCAPTCHA Enterprise key, put the public
+   site key in `PUBLIC_FIREBASE_APPCHECK_SITE_KEY` (or the fallback in `src/utils/firebase.ts`), publish
+   the site, and only then set `enforceAppCheck: !isEmulator` in `functions/src/index.ts`.
 2. `cd functions && npm install && cp .env.example .env` and fill in the recipient and SMTP settings.
-3. Store the SMTP password or API key: `npx -y firebase-tools@latest functions:secrets:set SMTP_PASSWORD`
+3. Store the SMTP password or API key: `npx -y firebase-tools@latest functions:secrets:set SMTP_PASSWORD`.
+   Gmail requires a 16-character app password from https://myaccount.google.com/apppasswords.
 4. Deploy: `npm run deploy:functions`, then rebuild and publish the site with `npm run deploy:hosting`.
 5. Optionally add a Firestore TTL policy on `contactRateLimits.expiresAt` and a billing budget alert.
 
