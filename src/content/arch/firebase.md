@@ -296,6 +296,8 @@ npm run migrate:firebase
    it with `canvas.toBlob(..., 'image/webp', 0.82)`, capped at 1920px wide (800px for avatars).
    Avatars and gallery photos can only be added by uploading a file.
 2. `ensureAuth()` checks that a photographer is signed in with Firebase Auth.
+   `uploadPhoto()` also counts that photographer's current `photos` and refuses the
+   upload when they already have `MAX_PHOTOS_PER_PHOTOGRAPHER` (15) images, seeded or uploaded.
 3. The WebP blob is uploaded to Storage, then a `photos/{id}` document is written with
    the download URL and metadata. Deleting a photo removes both. Deleting a seeded photo also
    writes `deletedPhotos/{id}` in the same batch. The photographer gallery and home page
@@ -379,6 +381,9 @@ PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
 - The gallery on each photographer's page shows that photographer's active `photos` from Firebase
   except the one used as profile photo (`src/utils/publicGallery.ts`). Photos with
   `isActive == false` stay hidden.
+- Each photographer may keep at most `MAX_PHOTOS_PER_PHOTOGRAPHER` photos
+  (`src/utils/photoService.ts`). Change that constant to raise or lower the limit for everyone.
+  The profile editor and `uploadPhoto()` both use it.
 - The home page gallery loads photos from the Firestore `photos` collection in the browser
   (`src/components/BentoGalleryComponent.tsx`), leaving out each photographer's profile photo
   the same way the photographer pages do. Uploaded photos appear without a rebuild, and

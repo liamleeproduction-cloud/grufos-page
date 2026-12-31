@@ -8,6 +8,8 @@ import {
 import type { CustomPhoto } from '../utils/profileStorage';
 import {
   MAX_SOURCE_BYTES,
+  MAX_PHOTOS_PER_PHOTOGRAPHER,
+  photographerPhotoLimitMessage,
   uploadPhoto,
   uploadAvatar,
   getPhotosByPhotographer,
@@ -277,10 +279,17 @@ export const ProfileEditor: React.FC = () => {
     }, 4000);
   };
 
+  const atPhotoLimit = galleryPhotos.length >= MAX_PHOTOS_PER_PHOTOGRAPHER;
+
   const handleAddPhoto = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!session || uploadingPhoto) return;
     const photoInput = e.currentTarget.querySelector<HTMLInputElement>('#photo-image');
+
+    if (galleryPhotos.length >= MAX_PHOTOS_PER_PHOTOGRAPHER) {
+      setNotification({ type: 'error', message: photographerPhotoLimitMessage() });
+      return;
+    }
 
     if (!newPhoto.title.trim()) {
       setNotification({ type: 'error', message: 'Por favor ingresa un título para la imagen.' });
@@ -307,7 +316,9 @@ export const ProfileEditor: React.FC = () => {
       console.error('Error uploading photo:', err);
       setNotification({
         type: 'error',
-        message: `No se pudo subir la imagen: ${describeFirebaseError(err)}`,
+        message: err instanceof Error && err.message === photographerPhotoLimitMessage()
+          ? err.message
+          : `No se pudo subir la imagen: ${describeFirebaseError(err)}`,
       });
       return;
     } finally {
@@ -429,7 +440,7 @@ export const ProfileEditor: React.FC = () => {
             <circle cx="8.5" cy="8.5" r="1.5"></circle>
             <polyline points="21 15 16 10 5 21"></polyline>
           </svg>
-          <span>Galería de Imágenes ({galleryPhotos.length})</span>
+          <span>Galería de Imágenes ({galleryPhotos.length}/{MAX_PHOTOS_PER_PHOTOGRAPHER})</span>
         </button>
       </div>
 
@@ -600,6 +611,10 @@ export const ProfileEditor: React.FC = () => {
               <span>➕ Agregar Nueva Imagen a tu Galería</span>
             </h2>
 
+            {atPhotoLimit ? (
+              <p className="photo-limit-msg">{photographerPhotoLimitMessage()}</p>
+            ) : null}
+
             <form onSubmit={handleAddPhoto} className="add-photo-form">
               <div className="editor-grid-2">
                 <div className="form-field">
@@ -611,6 +626,7 @@ export const ProfileEditor: React.FC = () => {
                     onChange={(e) => setNewPhoto({ ...newPhoto, title: e.target.value })}
                     placeholder="ej. Amanecer en las Montañas"
                     required
+                    disabled={atPhotoLimit}
                   />
                 </div>
 
@@ -620,6 +636,7 @@ export const ProfileEditor: React.FC = () => {
                     id="photo-category"
                     value={newPhoto.category}
                     onChange={(e) => setNewPhoto({ ...newPhoto, category: e.target.value })}
+                    disabled={atPhotoLimit}
                   >
                     <option value="Nature">Naturaleza / Paisaje</option>
                     <option value="Portrait">Retrato</option>
@@ -643,6 +660,7 @@ export const ProfileEditor: React.FC = () => {
                     max={new Date().getFullYear() + 1}
                     value={newPhoto.year}
                     onChange={(e) => setNewPhoto({ ...newPhoto, year: Number(e.target.value) })}
+                    disabled={atPhotoLimit}
                   />
                 </div>
 
@@ -654,6 +672,7 @@ export const ProfileEditor: React.FC = () => {
                     accept="image/*"
                     onChange={(e) => handleFileUpload(e, 'photo')}
                     className="file-input"
+                    disabled={atPhotoLimit}
                   />
                 </div>
               </div>
@@ -665,9 +684,13 @@ export const ProfileEditor: React.FC = () => {
                 </div>
               )}
 
-              <span className="field-hint">La imagen se convierte a WebP y se guarda en Firebase antes de agregarse.</span>
+              <span className="field-hint">
+                La imagen se convierte a WebP y se guarda en Firebase antes de agregarse.
+                {' '}Puedes tener hasta {MAX_PHOTOS_PER_PHOTOGRAPHER} fotos
+                ({galleryPhotos.length}/{MAX_PHOTOS_PER_PHOTOGRAPHER}).
+              </span>
 
-              <button type="submit" className="editor-btn editor-btn--primary" disabled={uploadingPhoto}>
+              <button type="submit" className="editor-btn editor-btn--primary" disabled={uploadingPhoto || atPhotoLimit}>
                 {uploadingPhoto ? 'Convirtiendo a WebP y subiendo…' : '➕ Agregar Imagen a mi Galería'}
               </button>
             </form>
@@ -676,7 +699,7 @@ export const ProfileEditor: React.FC = () => {
           {/* Current Gallery List */}
           <div className="editor-card">
             <h2 className="editor-card__title">
-              <span>🖼️ Fotografías en tu Galería ({galleryPhotos.length})</span>
+              <span>🖼️ Fotografías en tu Galería ({galleryPhotos.length}/{MAX_PHOTOS_PER_PHOTOGRAPHER})</span>
             </h2>
 
             {galleryPhotos.length === 0 ? (

@@ -24,6 +24,12 @@ import type { CustomPhoto } from './profileStorage';
 // Keep in sync with storage.rules.
 export const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
 export const MAX_WEBP_BYTES = 5 * 1024 * 1024;
+/** Gallery photos each photographer may keep, including seeded photos. */
+export const MAX_PHOTOS_PER_PHOTOGRAPHER = 15;
+
+export function photographerPhotoLimitMessage(): string {
+  return `Puedes tener como máximo ${MAX_PHOTOS_PER_PHOTOGRAPHER} fotos. Elimina alguna para subir otra.`;
+}
 
 const PHOTO_MAX_WIDTH = 1920;
 const AVATAR_MAX_WIDTH = 800;
@@ -76,6 +82,12 @@ function newPhotoId(): string {
 
 /** Converts the image to WebP, stores it in Firebase Storage and records it in Firestore `photos`. */
 export async function uploadPhoto(source: Blob, meta: NewPhotoMeta): Promise<CustomPhoto> {
+  await ensureAuth();
+  const existing = await getPhotosByPhotographer(meta.photographerId);
+  if (existing.length >= MAX_PHOTOS_PER_PHOTOGRAPHER) {
+    throw new Error(photographerPhotoLimitMessage());
+  }
+
   const id = newPhotoId();
   const storagePath = `photos/${meta.photographerId}/${id}.webp`;
   const uploaded = await convertAndUpload(source, storagePath, PHOTO_MAX_WIDTH);
