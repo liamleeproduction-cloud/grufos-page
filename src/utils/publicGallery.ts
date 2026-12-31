@@ -23,24 +23,63 @@ export async function loadPublicGallery(photographerId: string): Promise<PublicG
     loadProfileImage(photographerId),
   ]);
 
-  let profilePhotoId: string | null = null;
-  if (avatar && remote.length > 0) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    profilePhotoId = await Promise.race([
-      service.findProfilePhoto(photographerId, avatar, remote),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), MATCH_TIMEOUT_MS);
-      }),
-    ])
-      .catch((err) => {
-        console.error('Error matching the profile photo:', err);
-        return null;
-      })
-      .finally(() => clearTimeout(timer));
-  }
+  const profilePhotoId = await matchProfilePhotoId(service, photographerId, avatar, remote);
 
   return {
     photos: remote.filter((photo) => photo.id !== profilePhotoId),
     hiddenIds: new Set([...deletedIds, ...remote.map((photo) => photo.id)]),
   };
+}
+
+/** Firebase gallery photos for the home page, without any photographer's profile photo. */
+export async function loadHomeGalleryPhotos(): Promise<CustomPhoto[]> {
+  const service = await import('./photoService');
+  const [photos, avatars] = await Promise.all([
+    service.getAllPhotos(),
+    service.getProfileImages().catch((err) => {
+      console.error('Error loading profile images from Firebase:', err);
+      return new Map<string, string>();
+    }),
+  ]);
+
+  const byOwner = new Map<string, CustomPhoto[]>();
+  for (const photo of photos) {
+    const ownerPhotos = byOwner.get(photo.photographerId) ?? [];
+    ownerPhotos.push(photo);
+    byOwner.set(photo.photographerId, ownerPhotos);
+  }
+
+  const profilePhotoIds = new Set(
+    (
+      await Promise.all(
+        [...byOwner.entries()].map(([photographerId, ownerPhotos]) =>
+          matchProfilePhotoId(service, photographerId, avatars.get(photographerId) ?? null, ownerPhotos),
+        ),
+      )
+    ).filter((id): id is string => Boolean(id)),
+  );
+
+  return photos.filter((photo) => !profilePhotoIds.has(photo.id));
+}
+
+async function matchProfilePhotoId(
+  service: typeof import('./photoService'),
+  photographerId: string,
+  avatar: string | null,
+  photos: CustomPhoto[],
+): Promise<string | null> {
+  if (!avatar || photos.length === 0) return null;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    service.findProfilePhoto(photographerId, avatar, photos),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), MATCH_TIMEOUT_MS);
+    }),
+  ])
+    .catch((err) => {
+      console.error('Error matching the profile photo:', err);
+      return null;
+    })
+    .finally(() => clearTimeout(timer));
 }

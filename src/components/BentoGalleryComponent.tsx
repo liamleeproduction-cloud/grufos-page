@@ -48,8 +48,8 @@ const BentoGalleryComponent: React.FC = () => {
   React.useEffect(() => {
     let cancelled = false;
 
-    import("../utils/photoService")
-      .then((service) => service.getAllPhotos())
+    import("../utils/publicGallery")
+      .then((gallery) => gallery.loadHomeGalleryPhotos())
       .then((remote) => {
         if (cancelled) return;
         const shuffled = [...remote].sort(() => Math.random() - 0.5).slice(0, VISIBLE_PHOTOS);
