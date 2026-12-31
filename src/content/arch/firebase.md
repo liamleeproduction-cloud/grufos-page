@@ -274,11 +274,12 @@ collection: "categories"
 
 ## Migrating the Markdown content
 
-`scripts/migrate-to-firebase.mjs` reads `src/content/{categories,photographers,photos}`,
-downloads each image, converts it to WebP with `sharp` (photos max 1920px wide, avatars
-max 800px, quality 82), uploads it to Storage and writes the Firestore documents.
-It is safe to re-run: images that already exist in Storage are reused unless `--force` is passed,
-and seeded photos their owners deleted are skipped.
+The original Markdown collections were migrated into Firestore and Storage. The live site
+now reads only Firebase. `scripts/migrate-to-firebase.mjs` remains for a one-time import if
+those Markdown files are restored: it downloads each image, converts it to WebP with `sharp`
+(photos max 1920px wide, avatars max 800px, quality 82), uploads it to Storage and writes
+the Firestore documents. It is safe to re-run: images that already exist in Storage are
+reused unless `--force` is passed, and seeded photos their owners deleted are skipped.
 
 ```bash
 # Service account JSON from Firebase console > Project settings > Service accounts
@@ -297,9 +298,9 @@ npm run migrate:firebase
 2. `ensureAuth()` checks that a photographer is signed in with Firebase Auth.
 3. The WebP blob is uploaded to Storage, then a `photos/{id}` document is written with
    the download URL and metadata. Deleting a photo removes both. Deleting a seeded photo also
-   writes `deletedPhotos/{id}` in the same batch, which hides its Markdown copy in the editor
-   and on the photographer's page. The home page reads the live `photos` collection, so a
-   deleted photo disappears from there as soon as its document is removed.
+   writes `deletedPhotos/{id}` in the same batch. The photographer gallery and home page
+   read the live `photos` collection, so a deleted photo disappears as soon as its document
+   is removed.
 
 The editor's gallery labels the photo that matches the current avatar as "Foto de perfil".
 `findProfilePhoto()` compares Storage metadata, because the bucket has no CORS setup for reading
@@ -365,16 +366,18 @@ PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
 
 ## Development Tips
 
-- Photographer name, location, about text and social links are loaded from Firestore
-  (`src/utils/photographerService.ts`) on `/fotografos` and each photographer page.
-  The profile editor writes those fields back to `photographers/{id}`.
+- Photographer pages, bios, social links, galleries, and the profile editor all read from
+  Firestore. There are no Astro content collections.
+- Photographer routes are generated at build time from the `photographers` collection
+  (`src/utils/photographerService.ts`). Name, location, about text and social links load
+  in the browser, and the profile editor writes those fields back to `photographers/{id}`.
 - `/fotografos` and each photographer's page load the profile image from `photographers/{id}.image`
   in the browser (`src/components/PhotographerAvatar.tsx`), so a new avatar appears without a rebuild.
 - Public photographer lists and pages only show profiles whose `isActive` flag is not `false`.
   Older documents may still use `active`; both are treated as the visibility flag.
 - The gallery on each photographer's page shows that photographer's active `photos` from Firebase
-  except the one used as profile photo (`src/utils/publicGallery.ts`). Markdown photos are the
-  fallback when Firebase cannot be reached. Photos with `isActive == false` stay hidden.
+  except the one used as profile photo (`src/utils/publicGallery.ts`). Photos with
+  `isActive == false` stay hidden.
 - The home page gallery loads photos from the Firestore `photos` collection in the browser
   (`src/components/BentoGalleryComponent.tsx`), leaving out each photographer's profile photo
   the same way the photographer pages do. Uploaded photos appear without a rebuild, and

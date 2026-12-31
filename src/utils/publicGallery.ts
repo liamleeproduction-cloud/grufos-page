@@ -4,8 +4,6 @@ import type { CustomPhoto } from './profileStorage';
 export interface PublicGallery {
   /** Photos stored in Firebase, without the one used as profile photo. */
   photos: CustomPhoto[];
-  /** Build-time photos that Firebase replaced or that must stay hidden. */
-  hiddenIds: Set<string>;
 }
 
 // Storage retries for up to 30s; don't hold the gallery back that long.
@@ -15,12 +13,8 @@ const MATCH_TIMEOUT_MS = 3000;
 export async function loadPublicGallery(photographerId: string): Promise<PublicGallery> {
   const service = await import('./photoService');
   const photographers = await import('./photographerService');
-  const [remote, deletedIds, avatar, photographer] = await Promise.all([
+  const [remote, avatar, photographer] = await Promise.all([
     service.getPhotosByPhotographer(photographerId),
-    service.getDeletedPhotoIds(photographerId).catch((err) => {
-      console.error('Error loading deleted photos from Firebase:', err);
-      return new Set<string>();
-    }),
     loadProfileImage(photographerId),
     photographers.getPhotographer(photographerId).catch((err) => {
       console.error('Error loading photographer from Firebase:', err);
@@ -29,10 +23,7 @@ export async function loadPublicGallery(photographerId: string): Promise<PublicG
   ]);
 
   if (photographer && !photographer.isActive) {
-    return {
-      photos: [],
-      hiddenIds: new Set([...deletedIds, ...remote.map((photo) => photo.id)]),
-    };
+    return { photos: [] };
   }
 
   const visible = remote.filter((photo) => service.isPublicPhoto(photo));
@@ -40,7 +31,6 @@ export async function loadPublicGallery(photographerId: string): Promise<PublicG
 
   return {
     photos: visible.filter((photo) => photo.id !== profilePhotoId),
-    hiddenIds: new Set([...deletedIds, ...remote.map((photo) => photo.id)]),
   };
 }
 

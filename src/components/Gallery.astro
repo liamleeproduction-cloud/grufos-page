@@ -1,5 +1,4 @@
 ---
-import { getCollection } from 'astro:content';
 import GalleryComponent from './GalleryComponent.tsx';
 
 interface Props {
@@ -7,12 +6,6 @@ interface Props {
 }
 
 const { photographer } = Astro.props;
-
-const allPhotos = await getCollection('photos');
-
-const photos = photographer
-  ? allPhotos.filter(photo => photo.data.photographerId === photographer)
-  : allPhotos;
 ---
 
-<GalleryComponent photos={photos} type={photographer?"personal":"intro"} photographerId={photographer} client:load />
+<GalleryComponent type={photographer ? "personal" : "intro"} photographerId={photographer} client:load />

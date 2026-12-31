@@ -254,7 +254,7 @@ export async function deletePhoto(
   const { db, storage } = getFirebase();
   const photoRef = doc(db, 'photos', photo.id);
   if (photo.source === 'seed') {
-    // Seeded photos are also built into the static site, so record the deletion to hide them there.
+    // Record the deletion so older clients that still look for a seeded copy keep it hidden.
     const batch = writeBatch(db);
     batch.set(doc(db, 'deletedPhotos', photo.id), {
       photographerId: photo.photographerId,

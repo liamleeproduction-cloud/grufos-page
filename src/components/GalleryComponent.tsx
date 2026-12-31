@@ -7,13 +7,10 @@ import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
 import "./GalleryComponent.scss";
 import "../styles/lightbox.scss";
-import { getCustomPhotos, PHOTOS_UPDATE_EVENT, type CustomPhoto } from "../utils/profileStorage";
 import { toLightboxSlide } from "../utils/photoLightbox";
-import { loadPublicGallery, type PublicGallery } from "../utils/publicGallery";
+import { loadPublicGallery } from "../utils/publicGallery";
 import { onProfileImagesStale } from "../utils/profileImages";
-
-// How long to wait for Firebase before showing the build-time photos.
-const FALLBACK_DELAY_MS = 6000;
+import type { CustomPhoto } from "../utils/profileStorage";
 
 interface Photo {
   id?: string;
@@ -27,7 +24,6 @@ interface Photo {
 }
 
 interface GalleryProps {
-  photos: Photo[];
   type: "personal" | "intro";
   photographerId?: string;
 }
@@ -43,64 +39,41 @@ const toPhoto = (cp: CustomPhoto): Photo => ({
   },
 });
 
-const GalleryComponent: React.FC<GalleryProps> = ({ photos: initialPhotos, type, photographerId }) => {
+const GalleryComponent: React.FC<GalleryProps> = ({ type, photographerId }) => {
   const [open, setOpen] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [orientation, setOrientation] = useState<string[]>([]);
-  // A photographer's gallery stays empty until Firebase answers, so removed photos never flash.
-  const [loadedPhotos, setLoadedPhotos] = useState<Photo[] | null>(photographerId ? null : initialPhotos);
+  const [loadedPhotos, setLoadedPhotos] = useState<Photo[] | null>(null);
   const displayPhotos = loadedPhotos ?? [];
 
   useEffect(() => {
     if (!photographerId) {
-      setLoadedPhotos(initialPhotos);
+      setLoadedPhotos([]);
       return;
     }
 
     let cancelled = false;
     let request = 0;
-    let remote: PublicGallery | null = null;
-    let settled = false;
-
-    const render = () => {
-      if (!settled) return;
-      const local = [...getCustomPhotos(photographerId).map(toPhoto), ...initialPhotos];
-      setLoadedPhotos(
-        remote
-          ? [...remote.photos.map(toPhoto), ...local.filter((photo) => !photo.id || !remote?.hiddenIds.has(photo.id))]
-          : local,
-      );
-    };
-    const settle = () => {
-      settled = true;
-      render();
-    };
 
     const load = () => {
       const current = ++request;
       loadPublicGallery(photographerId)
         .then((gallery) => {
-          if (!cancelled && current === request) remote = gallery;
+          if (!cancelled && current === request) setLoadedPhotos(gallery.photos.map(toPhoto));
         })
-        .catch((err) => console.error("Error loading photos from Firebase:", err))
-        .finally(() => {
-          if (!cancelled && current === request) settle();
+        .catch((err) => {
+          console.error("Error loading photos from Firebase:", err);
+          if (!cancelled && current === request) setLoadedPhotos([]);
         });
     };
 
-    const timer = window.setTimeout(() => {
-      if (!settled) settle();
-    }, FALLBACK_DELAY_MS);
     load();
     const unsubscribe = onProfileImagesStale(load);
-    window.addEventListener(PHOTOS_UPDATE_EVENT, render);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
       unsubscribe();
-      window.removeEventListener(PHOTOS_UPDATE_EVENT, render);
     };
-  }, [photographerId, initialPhotos]);
+  }, [photographerId]);
 
   // The profile header fills the photographer's name with one of the gallery images.
   useEffect(() => {

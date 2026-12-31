@@ -1,14 +1,14 @@
 ---
 import '../../styles/pages/slug.scss';
-import { getCollection } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import Gallery from '../../components/Gallery.astro';
 import PhotographerPublicProfile from '../../components/PhotographerPublicProfile.tsx';
+import { getPhotographers } from '../../utils/photographerService';
 
 export async function getStaticPaths() {
-  const photographers = await getCollection('photographers');
+  const photographers = await getPhotographers();
   return photographers.map((photographer) => ({
-    params: { slug: photographer.data.uniqueId || photographer.id },
+    params: { slug: photographer.uniqueId },
   }));
 }
 

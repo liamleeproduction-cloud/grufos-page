@@ -4,19 +4,13 @@ import {
   subscribeToAuthChange,
   updatePhotographerSession,
   type PhotographerSession,
-  type PhotographerUser,
 } from '../utils/auth';
-import {
-  getCustomPhotos,
-  removeCustomPhoto,
-  type CustomPhoto,
-} from '../utils/profileStorage';
+import type { CustomPhoto } from '../utils/profileStorage';
 import {
   MAX_SOURCE_BYTES,
   uploadPhoto,
   uploadAvatar,
   getPhotosByPhotographer,
-  getDeletedPhotoIds,
   findProfilePhoto,
   deletePhoto,
 } from '../utils/photoService';
@@ -28,18 +22,6 @@ import 'quill/dist/quill.snow.css';
 
 // Lazy-load the rich text editor (Quill needs `window`)
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
-
-export interface PhotographerDetail extends PhotographerUser {
-  about?: string;
-  social?: {
-    twitter?: string;
-    instagram?: string;
-    email?: string;
-    facebook?: string;
-    linkedin?: string;
-    website?: string;
-  };
-}
 
 export interface PhotoItem {
   id: string;
@@ -73,12 +55,7 @@ const toPhotoItem = (cp: CustomPhoto, isCustom: boolean): PhotoItem => ({
   sizeBytes: cp.sizeBytes,
 });
 
-interface Props {
-  initialPhotographers: PhotographerDetail[];
-  initialPhotos: PhotoItem[];
-}
-
-export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPhotos }) => {
+export const ProfileEditor: React.FC = () => {
   const [session, setSession] = useState<PhotographerSession | null>(null);
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<'profile' | 'gallery'>('profile');
@@ -155,18 +132,18 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
   const loadPhotographerData = (owner: PhotographerSession) => {
     const photographerId = owner.uniqueId;
-    const base = initialPhotographers.find((p) => p.uniqueId === photographerId);
 
-    setName(base?.name ?? owner.name);
-    setAbout(base?.about ?? '');
-    setImage(owner.image || base?.image || '');
-    setLocation(base?.location ?? owner.location ?? '');
+    setName(owner.name);
+    setAbout('');
+    setImage(owner.image || '');
+    setLocation(owner.location ?? '');
     setSocial({
-      instagram: base?.social?.instagram ?? '',
-      twitter: base?.social?.twitter ?? '',
-      email: base?.social?.email ?? base?.email ?? '',
-      website: base?.social?.website ?? '',
+      instagram: '',
+      twitter: '',
+      email: owner.email ?? '',
+      website: '',
     });
+    setGalleryPhotos([]);
 
     getPhotographer(photographerId)
       .then((remote) => {
@@ -184,33 +161,9 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
       })
       .catch((err) => console.error('Error loading photographer from Firebase:', err));
 
-    // 3. Load photos
-    const basePhotos = initialPhotos.filter((p) => p.photographerId === photographerId);
-    const customPhotos = getCustomPhotos(photographerId);
-
-    const mergedPhotos: PhotoItem[] = [
-      ...customPhotos.map((cp) => toPhotoItem(cp, true)),
-      ...basePhotos.map((bp) => ({ ...bp, isCustom: false })),
-    ];
-
-    setGalleryPhotos(mergedPhotos);
-
-    // 4. Photos stored in Firebase replace the build-time copies with the same id,
-    // and build-time copies of deleted photos are dropped
-    Promise.all([
-      getPhotosByPhotographer(photographerId),
-      getDeletedPhotoIds(photographerId).catch((err) => {
-        console.error('Error loading deleted photos from Firebase:', err);
-        return new Set<string>();
-      }),
-    ])
-      .then(([remote, deletedIds]) => {
-        if (remote.length === 0 && deletedIds.size === 0) return;
-        const remoteIds = new Set(remote.map((p) => p.id));
-        setGalleryPhotos((prev) => [
-          ...remote.map((p) => toPhotoItem(p, p.source === 'upload')),
-          ...prev.filter((p) => !remoteIds.has(p.id) && !deletedIds.has(p.id)),
-        ]);
+    getPhotosByPhotographer(photographerId)
+      .then((remote) => {
+        setGalleryPhotos(remote.map((photo) => toPhotoItem(photo, photo.source === 'upload')));
       })
       .catch((err) => console.error('Error loading photos from Firebase:', err));
   };
@@ -375,26 +328,15 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
   const handleDeletePhoto = async (photo: PhotoItem) => {
     if (!session || deletingIds.includes(photo.id)) return;
-    if (photo.storagePath) {
-      setDeletingIds((prev) => [...prev, photo.id]);
-      try {
-        await deletePhoto(photo);
-      } catch (err) {
-        console.error('Error deleting photo:', err);
-        setNotification({ type: 'error', message: `No se pudo eliminar la imagen de Firebase: ${describeFirebaseError(err)}` });
-        return;
-      } finally {
-        setDeletingIds((prev) => prev.filter((id) => id !== photo.id));
-      }
-    } else if (photo.isCustom) {
-      removeCustomPhoto(session.uniqueId, photo.id);
-    } else {
-      // A build-time copy can only be deleted through its Firebase record.
-      setNotification({
-        type: 'error',
-        message: 'Esta imagen aún no está disponible en Firebase. Recarga la página e inténtalo de nuevo.',
-      });
+    setDeletingIds((prev) => [...prev, photo.id]);
+    try {
+      await deletePhoto(photo);
+    } catch (err) {
+      console.error('Error deleting photo:', err);
+      setNotification({ type: 'error', message: `No se pudo eliminar la imagen de Firebase: ${describeFirebaseError(err)}` });
       return;
+    } finally {
+      setDeletingIds((prev) => prev.filter((id) => id !== photo.id));
     }
     setGalleryPhotos((prev) => prev.filter((p) => p.id !== photo.id));
     setNotification({ type: 'success', message: 'Imagen eliminada de la galería.' });
