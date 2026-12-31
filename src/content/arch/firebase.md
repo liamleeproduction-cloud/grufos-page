@@ -367,7 +367,8 @@ PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
 - The gallery on each photographer's page shows all of that photographer's `photos` from Firebase
   except the one used as profile photo (`src/utils/publicGallery.ts`). Markdown photos are the
   fallback when Firebase cannot be reached.
-- The home page gallery loads every photo from the Firestore `photos` collection in the
-  browser (`src/components/BentoGalleryComponent.tsx`), so uploaded photos appear without a
-  rebuild and deleted photos stay gone.
+- The home page gallery loads photos from the Firestore `photos` collection in the browser
+  (`src/components/BentoGalleryComponent.tsx`), leaving out each photographer's profile photo
+  the same way the photographer pages do. Uploaded photos appear without a rebuild, and
+  deleted photos stay gone.
 - Use the mapper functions in `src/utils/firebase-types.ts` for consistent data transformation.
