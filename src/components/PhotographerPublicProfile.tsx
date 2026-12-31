@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import PhotographerAvatar from './PhotographerAvatar';
 import PhotographerProfileHeader from './PhotographerProfileHeader';
+import ProfileInlineEditor from './ProfileInlineEditor';
 import SocialLinks from './SocialLinks';
 import { aboutToHtml } from '../utils/aboutHtml';
+import { subscribeToAuthChange, type PhotographerSession } from '../utils/auth';
 import { getPhotographer, type PublicPhotographer } from '../utils/photographerService';
 
 interface Props {
@@ -36,6 +38,11 @@ function fitName(name: string) {
 
 const PhotographerPublicProfile: React.FC<Props> = ({ photographerId }) => {
   const [photographer, setPhotographer] = useState<PublicPhotographer | null | undefined>(undefined);
+  const [session, setSession] = useState<PhotographerSession | null>(null);
+  const [editing, setEditing] = useState(false);
+  const isOwner = Boolean(session && photographer && session.uniqueId === photographer.uniqueId);
+
+  useEffect(() => subscribeToAuthChange(setSession), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,7 +82,12 @@ const PhotographerPublicProfile: React.FC<Props> = ({ photographerId }) => {
 
   return (
     <>
-      <PhotographerProfileHeader photographerId={photographer.uniqueId} />
+      <PhotographerProfileHeader
+        photographerId={photographer.uniqueId}
+        editing={editing}
+        onEdit={() => setEditing(true)}
+        onCancelEdit={() => setEditing(false)}
+      />
       <div className="photographer-header">
         <svg viewBox="0 0 50 50">
           <defs>
@@ -93,22 +105,42 @@ const PhotographerPublicProfile: React.FC<Props> = ({ photographerId }) => {
         </svg>
       </div>
 
-      <div className="photographer-content">
-        <div className="photographer-avatar-wrap">
-          <PhotographerAvatar
-            photographerId={photographer.uniqueId}
-            name={photographer.name}
-            fallback={photographer.image}
+      <div className={`photographer-content${editing ? ' photographer-content--editing' : ''}`}>
+        {editing && isOwner ? (
+          <ProfileInlineEditor
+            photographer={photographer}
+            onCancel={() => setEditing(false)}
+            onSaved={(next) => {
+              setPhotographer(next);
+              setEditing(false);
+            }}
           />
-        </div>
-        <h1>{photographer.name}</h1>
-        {photographer.location ? (
-          <span className="photographer-location-badge">📍 {photographer.location}</span>
-        ) : null}
-        {photographer.about ? (
-          <div className="photographer-about" dangerouslySetInnerHTML={{ __html: aboutToHtml(photographer.about) }} />
-        ) : null}
-        <SocialLinks social={photographer.social} />
+        ) : (
+          <>
+            {isOwner ? (
+              <div className="photographer-edit-bar">
+                <button type="button" className="photographer-edit-btn" onClick={() => setEditing(true)}>
+                  Modificar información
+                </button>
+              </div>
+            ) : null}
+            <div className="photographer-avatar-wrap">
+              <PhotographerAvatar
+                photographerId={photographer.uniqueId}
+                name={photographer.name}
+                fallback={photographer.image}
+              />
+            </div>
+            <h1>{photographer.name}</h1>
+            {photographer.location ? (
+              <span className="photographer-location-badge">📍 {photographer.location}</span>
+            ) : null}
+            {photographer.about ? (
+              <div className="photographer-about" dangerouslySetInnerHTML={{ __html: aboutToHtml(photographer.about) }} />
+            ) : null}
+            <SocialLinks social={photographer.social} />
+          </>
+        )}
       </div>
     </>
   );

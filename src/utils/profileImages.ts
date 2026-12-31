@@ -28,3 +28,9 @@ export function onProfileImagesStale(listener: () => void): () => void {
     refreshListeners.delete(listener);
   };
 }
+
+/** Drop the cached avatar URLs so the page reloads them after a profile photo change. */
+export function invalidateProfileImages(): void {
+  images = null;
+  refreshListeners.forEach((listener) => listener());
+}

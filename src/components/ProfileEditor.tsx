@@ -15,7 +15,9 @@ import {
   deletePhoto,
 } from '../utils/photoService';
 import { getPhotographer, savePhotographerProfile } from '../utils/photographerService';
+import { aboutToHtml } from '../utils/aboutHtml';
 import { describeFirebaseError } from '../utils/firebase';
+import { invalidateProfileImages } from '../utils/profileImages';
 import './ProfileEditor.scss';
 // Quill CSS — loaded globally so styles apply even after lazy load
 import 'quill/dist/quill.snow.css';
@@ -67,7 +69,9 @@ export const ProfileEditor: React.FC = () => {
   const [location, setLocation] = useState('');
   const [social, setSocial] = useState({
     instagram: '',
+    facebook: '',
     twitter: '',
+    linkedin: '',
     email: '',
     website: '',
   });
@@ -139,7 +143,9 @@ export const ProfileEditor: React.FC = () => {
     setLocation(owner.location ?? '');
     setSocial({
       instagram: '',
+      facebook: '',
       twitter: '',
+      linkedin: '',
       email: owner.email ?? '',
       website: '',
     });
@@ -149,12 +155,14 @@ export const ProfileEditor: React.FC = () => {
       .then((remote) => {
         if (!remote) return;
         setName(remote.name || owner.name);
-        setAbout(remote.about || '');
+        setAbout(aboutToHtml(remote.about || ''));
         setImage(remote.image || owner.image || '');
         setLocation(remote.location || '');
         setSocial({
           instagram: remote.social.instagram ?? '',
+          facebook: remote.social.facebook ?? '',
           twitter: remote.social.twitter ?? '',
+          linkedin: remote.social.linkedin ?? '',
           email: remote.social.email ?? '',
           website: remote.social.website ?? '',
         });
@@ -208,6 +216,7 @@ export const ProfileEditor: React.FC = () => {
       setSavingProfile(true);
       try {
         finalImage = await uploadAvatar(avatarFile, photographerId);
+        invalidateProfileImages();
         URL.revokeObjectURL(image);
         setImage(finalImage);
         setAvatarFile(null);
@@ -234,7 +243,9 @@ export const ProfileEditor: React.FC = () => {
         social: {
           ...current?.social,
           instagram: social.instagram.trim(),
+          facebook: social.facebook.trim(),
           twitter: social.twitter.trim(),
+          linkedin: social.linkedin.trim(),
           email: social.email.trim(),
           website: social.website.trim(),
         },
@@ -518,12 +529,32 @@ export const ProfileEditor: React.FC = () => {
               </div>
 
               <div className="form-field">
+                <label>Facebook</label>
+                <input
+                  type="text"
+                  value={social.facebook}
+                  onChange={(e) => setSocial({ ...social, facebook: e.target.value })}
+                  placeholder="https://facebook.com/tu-usuario"
+                />
+              </div>
+
+              <div className="form-field">
                 <label>Twitter / X</label>
                 <input
                   type="text"
                   value={social.twitter}
                   onChange={(e) => setSocial({ ...social, twitter: e.target.value })}
                   placeholder="https://twitter.com/tu-usuario"
+                />
+              </div>
+
+              <div className="form-field">
+                <label>LinkedIn</label>
+                <input
+                  type="text"
+                  value={social.linkedin}
+                  onChange={(e) => setSocial({ ...social, linkedin: e.target.value })}
+                  placeholder="https://linkedin.com/in/tu-usuario"
                 />
               </div>
 

@@ -370,7 +370,8 @@ PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
   Firestore. There are no Astro content collections.
 - Photographer routes are generated at build time from the `photographers` collection
   (`src/utils/photographerService.ts`). Name, location, about text and social links load
-  in the browser, and the profile editor writes those fields back to `photographers/{id}`.
+  in the browser. The signed-in owner can edit those fields on their public profile page,
+  and `/perfil` writes the same fields back to `photographers/{id}`.
 - `/fotografos` and each photographer's page load the profile image from `photographers/{id}.image`
   in the browser (`src/components/PhotographerAvatar.tsx`), so a new avatar appears without a rebuild.
 - Public photographer lists and pages only show profiles whose `isActive` flag is not `false`.

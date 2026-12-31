@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, updateDoc } from 'firebase/firestore';
 import { ensureAuth, getFirebase } from './firebase';
 import {
   photographerIsActive,
@@ -83,19 +83,16 @@ export async function savePhotographerProfile(
   update: PhotographerProfileUpdate,
 ): Promise<void> {
   await ensureAuth();
-  await setDoc(
-    doc(getFirebase().db, 'photographers', photographerId),
-    {
-      id: photographerId,
-      uniqueId: photographerId,
-      name: update.name,
-      location: update.location,
-      about: update.about,
-      social: Object.fromEntries(
-        Object.entries(update.social).filter(([, value]) => typeof value === 'string' && value.trim()),
-      ),
-      updatedAt: Date.now(),
-    },
-    { merge: true },
-  );
+  // updateDoc replaces `social` as a whole, so a cleared link is removed.
+  await updateDoc(doc(getFirebase().db, 'photographers', photographerId), {
+    id: photographerId,
+    uniqueId: photographerId,
+    name: update.name,
+    location: update.location,
+    about: update.about,
+    social: Object.fromEntries(
+      Object.entries(update.social).filter(([, value]) => typeof value === 'string' && value.trim()),
+    ),
+    updatedAt: Date.now(),
+  });
 }
