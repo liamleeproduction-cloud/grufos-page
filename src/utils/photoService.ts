@@ -220,6 +220,14 @@ export async function getPhotosByPhotographer(photographerId: string): Promise<C
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/** Every photo currently stored in Firestore, including uploads. */
+export async function getAllPhotos(): Promise<CustomPhoto[]> {
+  const snap = await getDocs(collection(getFirebase().db, 'photos'));
+  return snap.docs
+    .map((d) => mapFirebaseToPhoto({ ...(d.data() as FirebasePhoto), id: d.id }))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
 /** Ids of seeded photos their owners deleted, for one photographer or for everyone. */
 export async function getDeletedPhotoIds(photographerId?: string): Promise<Set<string>> {
   const deleted = collection(getFirebase().db, 'deletedPhotos');

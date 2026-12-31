@@ -8,7 +8,7 @@ import "yet-another-react-lightbox/plugins/counter.css";
 import "./BentoGallery.scss";
 import "../styles/lightbox.scss";
 import { toLightboxSlide } from "../utils/photoLightbox";
-import { useDeletedPhotoIds } from "../utils/deletedPhotos";
+import type { CustomPhoto } from "../utils/profileStorage";
 
 const VISIBLE_PHOTOS = 10;
 
@@ -24,19 +24,46 @@ interface Photo {
   };
 }
 
-interface GalleryProps {
-  photos: Photo[];
-}
+const toPhoto = (photo: CustomPhoto): Photo => ({
+  id: photo.id,
+  data: {
+    image: photo.image,
+    title: photo.title,
+    photographer: photo.photographer,
+    category: photo.category,
+    year: photo.year,
+    photographerId: photo.photographerId,
+  },
+});
 
-const BentoGalleryComponent: React.FC<GalleryProps> = ({ photos: allPhotos }) => {
-  const deletedIds = useDeletedPhotoIds();
-  const photos = allPhotos.filter((photo) => !deletedIds.has(photo.id)).slice(0, VISIBLE_PHOTOS);
+const BentoGalleryComponent: React.FC = () => {
+  const [photos, setPhotos] = React.useState<Photo[] | null>(null);
   const [open, setOpen] = React.useState(false);
   const [currentIndex, setCurrentIndex] = React.useState(0);
   const [shuffledClassNames, setShuffledClassNames] = React.useState<string[]>(
     [],
   );
   const [templateBentoSelected, setTemplateBento] = React.useState<string>("default");
+
+  React.useEffect(() => {
+    let cancelled = false;
+
+    import("../utils/photoService")
+      .then((service) => service.getAllPhotos())
+      .then((remote) => {
+        if (cancelled) return;
+        const shuffled = [...remote].sort(() => Math.random() - 0.5).slice(0, VISIBLE_PHOTOS);
+        setPhotos(shuffled.map(toPhoto));
+      })
+      .catch((err) => {
+        console.error("Error loading photos from Firebase:", err);
+        if (!cancelled) setPhotos([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   React.useEffect(() => {
     const classNames = [
@@ -63,19 +90,24 @@ const BentoGalleryComponent: React.FC<GalleryProps> = ({ photos: allPhotos }) =>
 
     setTemplateBento(selected)
 
-  }, [allPhotos]);
+  }, [photos]);
 
   const handleImageClick = (index: number) => {
     setCurrentIndex(index);
     setOpen(true);
   };
 
+  const displayPhotos = photos ?? [];
+
   return (
-    <div className={`bento-gallery ${templateBentoSelected}`}>
-      {photos.map((photo, index) => (
+    <div className={`bento-gallery ${templateBentoSelected}`} aria-busy={!photos}>
+      {photos?.length === 0 && (
+        <p className="bento-gallery__empty">Aún no hay fotografías en la galería.</p>
+      )}
+      {displayPhotos.map((photo, index) => (
         <div
           className={`bento-gallery__item ${shuffledClassNames[index]}`}
-          key={index}
+          key={photo.id}
           onClick={() => handleImageClick(index)}
         >
           <img
@@ -101,7 +133,7 @@ const BentoGalleryComponent: React.FC<GalleryProps> = ({ photos: allPhotos }) =>
         close={() => setOpen(false)}
         plugins={[Captions, Counter]}
         counter={{ container: { style: { left: "unset", right: 56 } } }}
-        slides={photos.map(toLightboxSlide)}
+        slides={displayPhotos.map(toLightboxSlide)}
         index={currentIndex}
       />
     </div>

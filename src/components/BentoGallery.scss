@@ -97,6 +97,14 @@
     color: #a1a1aa;
     margin: 0;
   }
+
+  &__empty {
+    grid-column: 1 / -1;
+    margin: 0;
+    text-align: center;
+    font-size: 0.9rem;
+    color: #71717a;
+  }
 }
 
 .bento-gallery {
