@@ -7,9 +7,13 @@ import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
 import "./GalleryComponent.scss";
 import "../styles/lightbox.scss";
-import { getCustomPhotos, PHOTOS_UPDATE_EVENT } from "../utils/profileStorage";
+import { getCustomPhotos, PHOTOS_UPDATE_EVENT, type CustomPhoto } from "../utils/profileStorage";
 import { toLightboxSlide } from "../utils/photoLightbox";
-import { useDeletedPhotoIds } from "../utils/deletedPhotos";
+import { loadPublicGallery, type PublicGallery } from "../utils/publicGallery";
+import { onProfileImagesStale } from "../utils/profileImages";
+
+// How long to wait for Firebase before showing the build-time photos.
+const FALLBACK_DELAY_MS = 6000;
 
 interface Photo {
   id?: string;
@@ -28,67 +32,95 @@ interface GalleryProps {
   photographerId?: string;
 }
 
+const toPhoto = (cp: CustomPhoto): Photo => ({
+  id: cp.id,
+  data: {
+    image: cp.image,
+    title: cp.title,
+    photographer: cp.photographer,
+    category: cp.category,
+    year: cp.year,
+  },
+});
+
 const GalleryComponent: React.FC<GalleryProps> = ({ photos: initialPhotos, type, photographerId }) => {
   const [open, setOpen] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [orientation, setOrientation] = useState<string[]>([]);
-  const [displayPhotos, setDisplayPhotos] = useState<Photo[]>(initialPhotos);
-  const deletedIds = useDeletedPhotoIds(photographerId);
+  // A photographer's gallery stays empty until Firebase answers, so removed photos never flash.
+  const [loadedPhotos, setLoadedPhotos] = useState<Photo[] | null>(photographerId ? null : initialPhotos);
+  const displayPhotos = loadedPhotos ?? [];
 
   useEffect(() => {
-    const keptPhotos = initialPhotos.filter((photo) => !photo.id || !deletedIds.has(photo.id));
-    const loadPhotos = () => {
-      if (photographerId) {
-        const custom = getCustomPhotos(photographerId);
-        if (custom && custom.length > 0) {
-          const customConverted: Photo[] = custom.map((cp) => ({
-            data: {
-              image: cp.image,
-              title: cp.title,
-              photographer: cp.photographer,
-              category: cp.category,
-              year: cp.year,
-            },
-          }));
-          setDisplayPhotos([...customConverted, ...keptPhotos]);
-          return;
-        }
-      }
-      setDisplayPhotos(keptPhotos);
+    if (!photographerId) {
+      setLoadedPhotos(initialPhotos);
+      return;
+    }
+
+    let cancelled = false;
+    let request = 0;
+    let remote: PublicGallery | null = null;
+    let settled = false;
+
+    const render = () => {
+      if (!settled) return;
+      const local = [...getCustomPhotos(photographerId).map(toPhoto), ...initialPhotos];
+      setLoadedPhotos(
+        remote
+          ? [...remote.photos.map(toPhoto), ...local.filter((photo) => !photo.id || !remote?.hiddenIds.has(photo.id))]
+          : local,
+      );
+    };
+    const settle = () => {
+      settled = true;
+      render();
     };
 
-    loadPhotos();
-
-    const handleUpdate = () => {
-      loadPhotos();
+    const load = () => {
+      const current = ++request;
+      loadPublicGallery(photographerId)
+        .then((gallery) => {
+          if (!cancelled && current === request) remote = gallery;
+        })
+        .catch((err) => console.error("Error loading photos from Firebase:", err))
+        .finally(() => {
+          if (!cancelled && current === request) settle();
+        });
     };
 
-    window.addEventListener(PHOTOS_UPDATE_EVENT, handleUpdate);
+    const timer = window.setTimeout(() => {
+      if (!settled) settle();
+    }, FALLBACK_DELAY_MS);
+    load();
+    const unsubscribe = onProfileImagesStale(load);
+    window.addEventListener(PHOTOS_UPDATE_EVENT, render);
     return () => {
-      window.removeEventListener(PHOTOS_UPDATE_EVENT, handleUpdate);
+      cancelled = true;
+      window.clearTimeout(timer);
+      unsubscribe();
+      window.removeEventListener(PHOTOS_UPDATE_EVENT, render);
     };
-  }, [photographerId, initialPhotos, deletedIds]);
+  }, [photographerId, initialPhotos]);
 
-  // The profile header fills the photographer's name with a gallery image; replace it if that photo was deleted.
+  // The profile header fills the photographer's name with one of the gallery images.
   useEffect(() => {
     const fill = document.querySelector(".photographer-header defs image");
-    const href = fill?.getAttribute("href");
-    const isDeleted = (photo: Photo) => Boolean(photo.id && deletedIds.has(photo.id));
-    if (fill && href && initialPhotos.some((photo) => isDeleted(photo) && photo.data.image === href)) {
-      const replacement = initialPhotos.find((photo) => !isDeleted(photo))?.data.image;
-      fill.setAttribute("href", replacement ?? "");
-      const text = document.querySelector<SVGTextElement>(".photographer-header svg text");
-      // Keep the name visible once the gallery is empty.
-      if (!replacement && text) text.style.fill = "#3f3f46";
-    }
-  }, [deletedIds, initialPhotos]);
+    if (!fill || !loadedPhotos) return;
+    const images = loadedPhotos.map((photo) => photo.data.image);
+    const current = fill.getAttribute("href") ?? "";
+    if (images.includes(current)) return;
+    fill.setAttribute("href", images[Math.floor(Math.random() * images.length)] ?? "");
+    const text = document.querySelector<SVGTextElement>(".photographer-header svg text");
+    // Keep the name visible when the gallery is empty.
+    if (text) text.style.fill = images.length > 0 ? "" : "#3f3f46";
+  }, [loadedPhotos]);
 
   useEffect(() => {
-    const ori = Array(displayPhotos.length)
+    const ori = Array(loadedPhotos?.length ?? 0)
       .fill("left")
       .map(() => (Math.random() > 0.5 ? "left" : "right"));
     setOrientation(ori);
-  }, [displayPhotos]);
+  }, [loadedPhotos]);
 
   const handleImageClick = (index: number) => {
     setCurrentIndex(index);
@@ -96,11 +128,14 @@ const GalleryComponent: React.FC<GalleryProps> = ({ photos: initialPhotos, type,
   };
 
   return (
-    <div className="gallery">
+    <div className="gallery" aria-busy={!loadedPhotos}>
+      {type === "personal" && loadedPhotos?.length === 0 && (
+        <p className="gallery__empty">Aún no hay fotografías en esta galería.</p>
+      )}
       {displayPhotos.map((photo, index) => (
         <div
           className={`gallery__item ${orientation[index]}`}
-          key={index}
+          key={photo.id ?? index}
           onClick={() => handleImageClick(index)}
         >
           <img

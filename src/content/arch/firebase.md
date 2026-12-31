@@ -363,6 +363,9 @@ PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
 - `/fotografos` and each photographer's page load the profile image from `photographers/{id}.image`
   in the browser (`src/components/PhotographerAvatar.tsx`), so a new avatar appears without a rebuild.
   The Markdown image is only a fallback when Firebase has none or cannot be reached.
-- The rest of the public pages still read the Markdown collections at build time, minus the
-  seeded photos listed in `deletedPhotos`.
+- The gallery on each photographer's page shows all of that photographer's `photos` from Firebase
+  except the one used as profile photo (`src/utils/publicGallery.ts`). Markdown photos are the
+  fallback when Firebase cannot be reached.
+- The home page still reads the Markdown collections at build time, minus the seeded photos
+  listed in `deletedPhotos`.
 - Use the mapper functions in `src/utils/firebase-types.ts` for consistent data transformation.

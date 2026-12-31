@@ -67,12 +67,7 @@ if (!photographer.data.active) {
           const svg: SVGSVGElement | null = document.querySelector('.photographer-header svg');
           if (!svg) return;
     
-          const listOfImages = document.querySelectorAll('.gallery img');
-          const image = listOfImages[Math.floor(Math.random() * listOfImages.length)];
-    
-          const x = document.querySelector("defs image")
-          x?.setAttribute("href",image?.getAttribute('src')||"")
-    
+          // GalleryComponent sets the image that fills the name once the gallery has loaded.
           const tspans = svg.querySelectorAll<SVGTSpanElement>('tspan');
           const svgWidth = svg.viewBox.baseVal.width; // This is 50
     
