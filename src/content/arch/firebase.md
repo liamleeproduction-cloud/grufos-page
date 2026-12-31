@@ -293,8 +293,9 @@ npm run migrate:firebase
 2. `ensureAuth()` checks that a photographer is signed in with Firebase Auth.
 3. The WebP blob is uploaded to Storage, then a `photos/{id}` document is written with
    the download URL and metadata. Deleting a photo removes both. Deleting a seeded photo also
-   writes `deletedPhotos/{id}` in the same batch, which hides its Markdown copy in the editor,
-   on the home page and on the photographer's page.
+   writes `deletedPhotos/{id}` in the same batch, which hides its Markdown copy in the editor
+   and on the photographer's page. The home page reads the live `photos` collection, so a
+   deleted photo disappears from there as soon as its document is removed.
 
 The editor's gallery labels the photo that matches the current avatar as "Foto de perfil".
 `findProfilePhoto()` compares Storage metadata, because the bucket has no CORS setup for reading
@@ -366,6 +367,7 @@ PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
 - The gallery on each photographer's page shows all of that photographer's `photos` from Firebase
   except the one used as profile photo (`src/utils/publicGallery.ts`). Markdown photos are the
   fallback when Firebase cannot be reached.
-- The home page still reads the Markdown collections at build time, minus the seeded photos
-  listed in `deletedPhotos`.
+- The home page gallery loads every photo from the Firestore `photos` collection in the
+  browser (`src/components/BentoGalleryComponent.tsx`), so uploaded photos appear without a
+  rebuild and deleted photos stay gone.
 - Use the mapper functions in `src/utils/firebase-types.ts` for consistent data transformation.
