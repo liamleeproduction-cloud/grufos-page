@@ -20,6 +20,7 @@ export interface FirebasePhotographer {
   image: string;       // Profile image URL
   uniqueId: string;    // Unique identifier
   location?: string;   // Optional location
+  isActive?: boolean;  // Public visibility; older docs may still use `active`
   social?: {
     twitter?: string;
     instagram?: string;
@@ -45,6 +46,7 @@ export interface FirebasePhoto {
   year: number;        // Year taken
   image: string;       // Image URL (optimized to WebP/AVIF)
   featured: boolean;   // Featured status
+  isActive?: boolean;  // Public visibility; missing means visible
   createdAt: number;   // Creation timestamp
 }
 ```
@@ -239,7 +241,8 @@ collection: "photographers"
       image: string,        # Storage download URL (WebP)
       imagePath: string,    # Storage path of the avatar
       location: string | null,
-      active: boolean,
+      isActive: boolean,
+      active: boolean,        # legacy alias kept in sync by the migration
       social: map,
       about: string,        # Markdown body
       createdAt, updatedAt: number (ms)
@@ -251,6 +254,7 @@ collection: "photos"
       id, title, photographer, photographerId, category: string,
       year: number,
       featured: boolean,
+      isActive: boolean,
       image: string,        # Storage download URL (WebP)
       storagePath: string,
       width, height, sizeBytes: number,
@@ -311,7 +315,8 @@ with `PUBLIC_FIREBASE_*` env vars.
   photographer can create `photos` docs for their own `photographerId` that pass field
   validation (`source == "upload"`, `contentType == "image/webp"`, `storagePath` matching the
   id) and delete any of their own photos. A `deletedPhotos` record can only be created in the
-  batch that deletes the owner's seeded photo. They may only change their own `image`/`imagePath`.
+  batch that deletes the owner's seeded photo. They may update their own public profile fields
+  (`name`, `location`, `about`, `social`) and avatar, but not `isActive`.
 - `storage.rules`: public read. A photographer can upload `image/webp` up to 5MB to their own
   `photos/{photographerId}/up-*.webp` and `photographers/{id}/avatar.webp`, and delete any image
   in their own `photos/{photographerId}/` folder. Seeded images can only be written by the
@@ -360,15 +365,18 @@ PUBLIC_FIREBASE_USE_EMULATORS=true npm run dev
 
 ## Development Tips
 
-- Profile text is still stored in `localStorage`; photos and avatars go to Firebase.
+- Photographer name, location, about text and social links are loaded from Firestore
+  (`src/utils/photographerService.ts`) on `/fotografos` and each photographer page.
+  The profile editor writes those fields back to `photographers/{id}`.
 - `/fotografos` and each photographer's page load the profile image from `photographers/{id}.image`
   in the browser (`src/components/PhotographerAvatar.tsx`), so a new avatar appears without a rebuild.
-  The Markdown image is only a fallback when Firebase has none or cannot be reached.
-- The gallery on each photographer's page shows all of that photographer's `photos` from Firebase
+- Public photographer lists and pages only show profiles whose `isActive` flag is not `false`.
+  Older documents may still use `active`; both are treated as the visibility flag.
+- The gallery on each photographer's page shows that photographer's active `photos` from Firebase
   except the one used as profile photo (`src/utils/publicGallery.ts`). Markdown photos are the
-  fallback when Firebase cannot be reached.
+  fallback when Firebase cannot be reached. Photos with `isActive == false` stay hidden.
 - The home page gallery loads photos from the Firestore `photos` collection in the browser
   (`src/components/BentoGalleryComponent.tsx`), leaving out each photographer's profile photo
   the same way the photographer pages do. Uploaded photos appear without a rebuild, and
-  deleted photos stay gone.
+  deleted or inactive photos stay gone. Photos from inactive photographers are hidden too.
 - Use the mapper functions in `src/utils/firebase-types.ts` for consistent data transformation.

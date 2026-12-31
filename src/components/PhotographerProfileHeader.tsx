@@ -1,38 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { subscribeToAuthChange, type PhotographerSession } from '../utils/auth';
-import { getCustomProfile } from '../utils/profileStorage';
 import './PhotographerProfileHeader.scss';
 
 interface Props {
   photographerId: string;
-  defaultName: string;
 }
 
-export const PhotographerProfileHeader: React.FC<Props> = ({ photographerId, defaultName }) => {
+export const PhotographerProfileHeader: React.FC<Props> = ({ photographerId }) => {
   const [session, setSession] = useState<PhotographerSession | null>(null);
   const isOwner = session?.uniqueId === photographerId;
 
-  useEffect(() => {
-    const unsubscribe = subscribeToAuthChange(setSession);
-
-    // Check if custom profile edits exist in localStorage
-    const custom = getCustomProfile(photographerId);
-    if (custom) {
-      if (custom.name && custom.name !== defaultName) {
-        const titleEl = document.querySelector('.photographer-content h1');
-        if (titleEl) titleEl.textContent = custom.name;
-        const svgTspans = document.querySelectorAll('.photographer-header svg text tspan');
-        if (svgTspans.length > 0) {
-          const words = custom.name.split(' ');
-          svgTspans.forEach((span, i) => {
-            if (words[i]) span.textContent = words[i];
-          });
-        }
-      }
-    }
-
-    return unsubscribe;
-  }, [photographerId, defaultName]);
+  useEffect(() => subscribeToAuthChange(setSession), []);
 
   if (!session) return null;
 

@@ -1,10 +1,7 @@
 ---
 import '../../styles/pages/photographers.scss';
 import Layout from '../../layouts/Layout.astro';
-import { getCollection } from 'astro:content';
-import PhotographerCard from '../../components/PhotographerCard.tsx';
-
-const photographers = await getCollection('photographers');
+import PhotographersDirectory from '../../components/PhotographersDirectory.tsx';
 ---
 
 <Layout title="Fotógrafos | GRUFOS">
@@ -17,16 +14,6 @@ const photographers = await getCollection('photographers');
   </div>
 
   <div class="photographers-grid">
-    {photographers.map((photographer) => (
-      <PhotographerCard
-        photographer={{
-          name: photographer.data.name,
-          uniqueId: photographer.data.uniqueId,
-          image: photographer.data.image,
-          location: photographer.data?.location || '',
-        }}
-        client:load
-      />
-    ))}
+    <PhotographersDirectory client:load />
   </div>
 </Layout>

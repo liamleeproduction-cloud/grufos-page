@@ -1,104 +1,25 @@
 ---
 import '../../styles/pages/slug.scss';
-import { getCollection, render } from 'astro:content';
+import { getCollection } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import Gallery from '../../components/Gallery.astro';
-import SocialMedia  from '../../components/SocialMedia/SocialMedia.astro'
-import PhotographerProfileHeader from '../../components/PhotographerProfileHeader.tsx';
-import PhotographerAvatar from '../../components/PhotographerAvatar.tsx';
+import PhotographerPublicProfile from '../../components/PhotographerPublicProfile.tsx';
 
 export async function getStaticPaths() {
   const photographers = await getCollection('photographers');
-  return photographers.map(photographer => ({
-    params: { slug: photographer.id },
-    props: { photographer },
+  return photographers.map((photographer) => ({
+    params: { slug: photographer.data.uniqueId || photographer.id },
   }));
 }
 
-const { photographer } = Astro.props;
-const { Content } = await render(photographer);
-
-// Check if photographer is active
-if (!photographer.data.active) {
-  return Astro.redirect('/404', 301);
-}
+const { slug } = Astro.params;
 ---
 
-<Layout title={photographer.data.name}>
-  <PhotographerProfileHeader photographerId={photographer.data.uniqueId} defaultName={photographer.data.name} client:load />
-  <div class="photographer-header">
-    <svg viewBox="0 0 50 50">
-      <defs>
-        <pattern id="image-fill" patternUnits="userSpaceOnUse" width="100%" height="100%">
-          <image width="100%" height="100%" preserveAspectRatio="xMidYMid slice"/>
-        </pattern>
-      </defs>
-      <text y="0%" dominant-baseline="middle">
-      {photographer.data.name.split(' ').map((word,idx) => (
-      <tspan  x="50%" dy={idx === 0 ? "0em" : "1em"}>{word}</tspan>
-        ))}
-      </text>
-    </svg>
-
-  </div>
-
-  <div class="photographer-content">
-    <div class="photographer-avatar-wrap">
-      <PhotographerAvatar
-        photographerId={photographer.data.uniqueId}
-        name={photographer.data.name}
-        fallback={photographer.data.image}
-        client:load
-      />
-    </div>
-    <h1>{photographer.data.name}</h1>
-    {photographer.data.location && <span class="photographer-location-badge">📍 {photographer.data.location}</span>}
-    <Content />
-    <SocialMedia social={photographer.data.social} />
-  </div>
+<Layout title="Fotógrafo | GRUFOS">
+  <PhotographerPublicProfile photographerId={slug} client:load />
 
   <div class="gallery-divider">
     <h2>Galería de Fotografías</h2>
   </div>
-  <Gallery photographer={photographer.data.uniqueId} />
-
-  <script>
-        window.addEventListener('load', () => {
-          const svg: SVGSVGElement | null = document.querySelector('.photographer-header svg');
-          if (!svg) return;
-    
-          // GalleryComponent sets the image that fills the name once the gallery has loaded.
-          const tspans = svg.querySelectorAll<SVGTSpanElement>('tspan');
-          const svgWidth = svg.viewBox.baseVal.width; // This is 50
-    
-          let maxFontSize = 0;
-    
-          tspans.forEach(tspan => {
-            tspan.style.fontSize = '10px'; // Baseline for measurement
-            const textLength = tspan.getComputedTextLength();
-    
-            if (textLength > 0) {
-              const newFontSize = (svgWidth / textLength) * 10; // Calculate font size relative to viewBox width
-              tspan.style.fontSize = `${newFontSize}px`;
-              if (newFontSize > maxFontSize) {
-                maxFontSize = newFontSize;
-              }
-            }
-          });
-    
-          // Calculate total height based on maxFontSize and number of lines
-          // Assuming a line-height of 1.2em for stacking
-          const totalTextHeight = maxFontSize * tspans.length * 1.2; // 1.2 is an arbitrary line-height factor
-    
-          // Update viewBox height
-          const currentViewBox = svg.viewBox.baseVal;
-          svg.setAttribute('viewBox', `0 0 ${currentViewBox.width} ${totalTextHeight}`);
-    
-          // Adjust text y position to be centered in the new viewBox
-          const textElement = svg.querySelector('text');
-          if (textElement) {
-            textElement.setAttribute('y', `${totalTextHeight / 2}`);
-          }
-        });
-  </script>
+  <Gallery photographer={slug} />
 </Layout>

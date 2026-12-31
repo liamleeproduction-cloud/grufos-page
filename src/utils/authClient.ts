@@ -8,7 +8,7 @@ import {
 import { doc, getDoc } from 'firebase/firestore';
 import { getFirebase } from './firebase';
 import type { PhotographerSession } from './auth';
-import type { FirebasePhotographer } from './firebase-types';
+import { photographerIsActive, type FirebasePhotographer } from './firebase-types';
 import { getCustomProfile } from './profileStorage';
 
 const sessions = new Map<string, Promise<PhotographerSession>>();
@@ -29,17 +29,17 @@ async function buildSession(user: User, refreshToken = false): Promise<Photograp
 
   const snap = await getDoc(doc(getFirebase().db, 'photographers', uniqueId));
   const data = snap.data() as FirebasePhotographer | undefined;
-  if (!data || data.active === false) throw authError('auth/not-a-photographer');
+  if (!data || !photographerIsActive(data)) throw authError('auth/not-a-photographer');
 
   const custom = getCustomProfile(uniqueId);
   return {
     uid: user.uid,
     uniqueId,
-    name: custom?.name || data.name || user.displayName || uniqueId,
+    name: data.name || custom?.name || user.displayName || uniqueId,
     email: user.email ?? '',
     // The avatar lives in Firebase; a copy in localStorage may be stale.
     image: data.image || custom?.image || user.photoURL || '',
-    location: custom?.location || data.location || '',
+    location: data.location || custom?.location || '',
   };
 }
 

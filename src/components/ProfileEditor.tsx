@@ -7,8 +7,6 @@ import {
   type PhotographerUser,
 } from '../utils/auth';
 import {
-  getCustomProfile,
-  saveCustomProfile,
   getCustomPhotos,
   removeCustomPhoto,
   type CustomPhoto,
@@ -22,6 +20,7 @@ import {
   findProfilePhoto,
   deletePhoto,
 } from '../utils/photoService';
+import { getPhotographer, savePhotographerProfile } from '../utils/photographerService';
 import { describeFirebaseError } from '../utils/firebase';
 import './ProfileEditor.scss';
 // Quill CSS — loaded globally so styles apply even after lazy load
@@ -156,21 +155,34 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
   const loadPhotographerData = (owner: PhotographerSession) => {
     const photographerId = owner.uniqueId;
-    // 1. Base data from initial build
     const base = initialPhotographers.find((p) => p.uniqueId === photographerId);
-    // 2. Custom override from localStorage
-    const custom = getCustomProfile(photographerId);
 
-    setName(custom?.name ?? base?.name ?? owner.name);
-    setAbout(custom?.about ?? base?.about ?? '');
+    setName(base?.name ?? owner.name);
+    setAbout(base?.about ?? '');
     setImage(owner.image || base?.image || '');
-    setLocation(custom?.location ?? base?.location ?? owner.location ?? '');
+    setLocation(base?.location ?? owner.location ?? '');
     setSocial({
-      instagram: custom?.social?.instagram ?? base?.social?.instagram ?? '',
-      twitter: custom?.social?.twitter ?? base?.social?.twitter ?? '',
-      email: custom?.social?.email ?? base?.email ?? '',
-      website: custom?.social?.website ?? base?.social?.website ?? '',
+      instagram: base?.social?.instagram ?? '',
+      twitter: base?.social?.twitter ?? '',
+      email: base?.social?.email ?? base?.email ?? '',
+      website: base?.social?.website ?? '',
     });
+
+    getPhotographer(photographerId)
+      .then((remote) => {
+        if (!remote) return;
+        setName(remote.name || owner.name);
+        setAbout(remote.about || '');
+        setImage(remote.image || owner.image || '');
+        setLocation(remote.location || '');
+        setSocial({
+          instagram: remote.social.instagram ?? '',
+          twitter: remote.social.twitter ?? '',
+          email: remote.social.email ?? '',
+          website: remote.social.website ?? '',
+        });
+      })
+      .catch((err) => console.error('Error loading photographer from Firebase:', err));
 
     // 3. Load photos
     const basePhotos = initialPhotos.filter((p) => p.photographerId === photographerId);
@@ -259,17 +271,31 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
       }
     }
 
-    // Save profile data
-    const updatedProfile = {
-      uniqueId: photographerId,
-      name: trimmedName,
-      image: finalImage,
-      location: location.trim(),
-      about: about,
-      social,
-    };
-
-    saveCustomProfile(updatedProfile);
+    setSavingProfile(true);
+    try {
+      const current = await getPhotographer(photographerId);
+      await savePhotographerProfile(photographerId, {
+        name: trimmedName,
+        location: location.trim(),
+        about,
+        social: {
+          ...current?.social,
+          instagram: social.instagram.trim(),
+          twitter: social.twitter.trim(),
+          email: social.email.trim(),
+          website: social.website.trim(),
+        },
+      });
+    } catch (err) {
+      console.error('Error saving photographer profile:', err);
+      setNotification({
+        type: 'error',
+        message: `No se pudo guardar el perfil: ${describeFirebaseError(err)}`,
+      });
+      return;
+    } finally {
+      setSavingProfile(false);
+    }
 
     updatePhotographerSession({
       name: trimmedName,
@@ -583,7 +609,7 @@ export const ProfileEditor: React.FC<Props> = ({ initialPhotographers, initialPh
 
           <div className="editor-actions-bar">
             <button type="submit" className="editor-btn editor-btn--primary editor-btn--lg" disabled={savingProfile}>
-              {savingProfile ? 'Subiendo foto de perfil…' : '💾 Guardar Cambios del Perfil'}
+              {savingProfile ? 'Guardando perfil…' : '💾 Guardar Cambios del Perfil'}
             </button>
             <a href={`/fotografos/${session.uniqueId}`} className="editor-btn editor-btn--outline editor-btn--lg">
               Ver Perfil Actualizado →

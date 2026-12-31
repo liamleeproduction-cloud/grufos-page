@@ -1,5 +1,11 @@
 @use '../global.scss';
 
+.photographer-status {
+  text-align: center;
+  color: #a1a1aa;
+  margin: 3rem auto;
+}
+
 .photographer-header {
   text-align: center;
   max-width: 1300px;
@@ -121,6 +127,10 @@
     font-weight: 600;
     letter-spacing: -0.01em;
     margin: 1.5rem 0 0.65rem;
+  }
+
+  .photographer-about {
+    overflow: hidden;
   }
 }
 

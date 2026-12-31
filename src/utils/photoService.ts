@@ -11,7 +11,13 @@ import {
 } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, getMetadata, ref, uploadBytes } from 'firebase/storage';
 import { ensureAuth, getFirebase } from './firebase';
-import { mapFirebaseToPhoto, type FirebasePhoto, type FirebasePhotographer } from './firebase-types';
+import {
+  mapFirebaseToPhoto,
+  photoIsActive,
+  photographerIsActive,
+  type FirebasePhoto,
+  type FirebasePhotographer,
+} from './firebase-types';
 import { encodingKey, fingerprintDistance, imageToWebp } from './imageToWebp';
 import type { CustomPhoto } from './profileStorage';
 
@@ -82,6 +88,7 @@ export async function uploadPhoto(source: Blob, meta: NewPhotoMeta): Promise<Cus
     category: meta.category,
     year: Math.trunc(meta.year),
     featured: meta.featured ?? false,
+    isActive: true,
     image: uploaded.url,
     storagePath,
     width: uploaded.width,
@@ -118,8 +125,9 @@ export async function getProfileImages(): Promise<Map<string, string>> {
   const snap = await getDocs(collection(getFirebase().db, 'photographers'));
   const images = new Map<string, string>();
   for (const d of snap.docs) {
-    const { image } = d.data() as Partial<FirebasePhotographer>;
-    if (typeof image === 'string' && /^https?:\/\//.test(image)) images.set(d.id, image);
+    const data = d.data() as Partial<FirebasePhotographer>;
+    if (!photographerIsActive(data)) continue;
+    if (typeof data.image === 'string' && /^https?:\/\//.test(data.image)) images.set(d.id, data.image);
   }
   return images;
 }
@@ -226,6 +234,10 @@ export async function getAllPhotos(): Promise<CustomPhoto[]> {
   return snap.docs
     .map((d) => mapFirebaseToPhoto({ ...(d.data() as FirebasePhoto), id: d.id }))
     .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function isPublicPhoto(photo: CustomPhoto): boolean {
+  return photoIsActive(photo);
 }
 
 /** Ids of seeded photos their owners deleted, for one photographer or for everyone. */

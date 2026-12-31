@@ -24,6 +24,7 @@ export interface CustomPhoto {
   year: number;
   image: string;
   featured?: boolean;
+  isActive?: boolean;
   createdAt: number;
   storagePath?: string;
   source?: 'seed' | 'upload';

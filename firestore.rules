@@ -18,6 +18,7 @@ rules_version = '2';
 //   - category: string (required, <= 100 chars)
 //   - year: int (required, 1900-2100)
 //   - featured: bool (required)
+//   - isActive: bool (optional on older docs; clients write true on upload)
 //   - image: string (required, URL <= 2048 chars)
 //   - storagePath: string (required, photos/{photographerId}/{id}.webp)
 //   - width, height: int (required, positive)
@@ -35,10 +36,13 @@ rules_version = '2';
 //
 // Collection: photographers
 // Document ID: photographerId
-// Fields written by the migration (clients cannot change them):
-//   - name, location, about: string; active: bool; social: map; createdAt: int
+// Fields written by the migration / admin (clients cannot change isActive):
+//   - isActive: bool (canonical; older docs may still have `active`)
+//   - createdAt: int
 // Fields the owning photographer may update:
 //   - id, uniqueId: string (equal to document ID, immutable)
+//   - name, location, about: string
+//   - social: map
 //   - image: string (URL <= 2048 chars)
 //   - imagePath: string (photographers/{id}/avatar.webp)
 //   - updatedAt: int (epoch ms)
@@ -64,7 +68,7 @@ service cloud.firestore {
       let d = request.resource.data;
       return photoId.matches('up-[a-z0-9-]+')
         && d.keys().hasOnly(['id', 'title', 'photographer', 'photographerId', 'category', 'year',
-                             'featured', 'image', 'storagePath', 'width', 'height', 'sizeBytes',
+                             'featured', 'isActive', 'image', 'storagePath', 'width', 'height', 'sizeBytes',
                              'contentType', 'source', 'createdAt'])
         && d.keys().hasAll(['id', 'title', 'photographer', 'photographerId', 'category', 'year',
                              'featured', 'image', 'storagePath', 'width', 'height', 'sizeBytes',
@@ -76,6 +80,7 @@ service cloud.firestore {
         && d.category is string && d.category.size() <= 100
         && d.year is int && d.year >= 1900 && d.year <= 2100
         && d.featured is bool
+        && (!('isActive' in d) || d.isActive is bool)
         && d.image is string && d.image.size() <= 2048
         && d.storagePath == 'photos/' + d.photographerId + '/' + photoId + '.webp'
         && d.width is int && d.width > 0 && d.height is int && d.height > 0
@@ -85,14 +90,36 @@ service cloud.firestore {
         && d.createdAt is int;
     }
 
-    // Clients may only point a photographer at a new avatar; everything else comes from the migration.
-    function isValidAvatarChange(photographerId) {
+    function photographerIsActive() {
+      return resource.data.get('isActive', resource.data.get('active', true)) != false;
+    }
+
+    function isValidSocial(social) {
+      return social is map
+        && social.keys().hasOnly(['twitter', 'instagram', 'email', 'facebook', 'linkedin', 'website'])
+        && (!('twitter' in social) || (social.twitter is string && social.twitter.size() <= 500))
+        && (!('instagram' in social) || (social.instagram is string && social.instagram.size() <= 500))
+        && (!('email' in social) || (social.email is string && social.email.size() <= 320))
+        && (!('facebook' in social) || (social.facebook is string && social.facebook.size() <= 500))
+        && (!('linkedin' in social) || (social.linkedin is string && social.linkedin.size() <= 500))
+        && (!('website' in social) || (social.website is string && social.website.size() <= 500));
+    }
+
+    // Owners may update public profile fields and the avatar; isActive stays admin-only.
+    function isValidPhotographerUpdate(photographerId) {
       let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
       return d.id == photographerId
         && d.uniqueId == photographerId
-        && d.image is string && d.image.size() <= 2048
-        && d.imagePath == 'photographers/' + photographerId + '/avatar.webp'
-        && d.updatedAt is int;
+        && d.get('isActive', true) == resource.data.get('isActive', true)
+        && d.get('active', true) == resource.data.get('active', true)
+        && (!changed.hasAny(['name']) || (d.name is string && d.name.size() > 0 && d.name.size() <= 200))
+        && (!changed.hasAny(['location']) || (d.location is string && d.location.size() <= 200))
+        && (!changed.hasAny(['about']) || (d.about is string && d.about.size() <= 20000))
+        && (!changed.hasAny(['social']) || isValidSocial(d.social))
+        && (!changed.hasAny(['image']) || (d.image is string && d.image.size() <= 2048))
+        && (!changed.hasAny(['imagePath']) || d.imagePath == 'photographers/' + photographerId + '/avatar.webp')
+        && (!changed.hasAny(['updatedAt']) || d.updatedAt is int);
     }
 
     // Must match the fields written by deletePhoto() in src/utils/photoService.ts.
@@ -133,9 +160,10 @@ service cloud.firestore {
       allow read: if true;
       allow create: if false;
       allow update: if isPhotographer(photographerId)
-        && resource.data.get('active', true) != false
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'uniqueId', 'image', 'imagePath', 'updatedAt'])
-        && isValidAvatarChange(photographerId);
+        && photographerIsActive()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['id', 'uniqueId', 'name', 'location', 'about', 'social', 'image', 'imagePath', 'updatedAt'])
+        && isValidPhotographerUpdate(photographerId);
       allow delete: if false;
     }
 

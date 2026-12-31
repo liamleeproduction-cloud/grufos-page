@@ -14,19 +14,32 @@ const MATCH_TIMEOUT_MS = 3000;
 /** Loads a photographer's gallery from Firebase, leaving out their profile photo. */
 export async function loadPublicGallery(photographerId: string): Promise<PublicGallery> {
   const service = await import('./photoService');
-  const [remote, deletedIds, avatar] = await Promise.all([
+  const photographers = await import('./photographerService');
+  const [remote, deletedIds, avatar, photographer] = await Promise.all([
     service.getPhotosByPhotographer(photographerId),
     service.getDeletedPhotoIds(photographerId).catch((err) => {
       console.error('Error loading deleted photos from Firebase:', err);
       return new Set<string>();
     }),
     loadProfileImage(photographerId),
+    photographers.getPhotographer(photographerId).catch((err) => {
+      console.error('Error loading photographer from Firebase:', err);
+      return null;
+    }),
   ]);
 
-  const profilePhotoId = await matchProfilePhotoId(service, photographerId, avatar, remote);
+  if (photographer && !photographer.isActive) {
+    return {
+      photos: [],
+      hiddenIds: new Set([...deletedIds, ...remote.map((photo) => photo.id)]),
+    };
+  }
+
+  const visible = remote.filter((photo) => service.isPublicPhoto(photo));
+  const profilePhotoId = await matchProfilePhotoId(service, photographerId, avatar, visible);
 
   return {
-    photos: remote.filter((photo) => photo.id !== profilePhotoId),
+    photos: visible.filter((photo) => photo.id !== profilePhotoId),
     hiddenIds: new Set([...deletedIds, ...remote.map((photo) => photo.id)]),
   };
 }
@@ -34,16 +47,28 @@ export async function loadPublicGallery(photographerId: string): Promise<PublicG
 /** Firebase gallery photos for the home page, without any photographer's profile photo. */
 export async function loadHomeGalleryPhotos(): Promise<CustomPhoto[]> {
   const service = await import('./photoService');
-  const [photos, avatars] = await Promise.all([
+  const photographers = await import('./photographerService');
+  const [photos, avatars, activePhotographers] = await Promise.all([
     service.getAllPhotos(),
     service.getProfileImages().catch((err) => {
       console.error('Error loading profile images from Firebase:', err);
       return new Map<string, string>();
     }),
+    photographers.getActivePhotographers().catch((err) => {
+      console.error('Error loading photographers from Firebase:', err);
+      return null;
+    }),
   ]);
 
+  const activeIds = activePhotographers
+    ? new Set(activePhotographers.map((photographer) => photographer.uniqueId))
+    : null;
+  const visiblePhotos = photos.filter(
+    (photo) => service.isPublicPhoto(photo) && (activeIds === null || activeIds.has(photo.photographerId)),
+  );
+
   const byOwner = new Map<string, CustomPhoto[]>();
-  for (const photo of photos) {
+  for (const photo of visiblePhotos) {
     const ownerPhotos = byOwner.get(photo.photographerId) ?? [];
     ownerPhotos.push(photo);
     byOwner.set(photo.photographerId, ownerPhotos);
@@ -59,7 +84,7 @@ export async function loadHomeGalleryPhotos(): Promise<CustomPhoto[]> {
     ).filter((id): id is string => Boolean(id)),
   );
 
-  return photos.filter((photo) => !profilePhotoIds.has(photo.id));
+  return visiblePhotos.filter((photo) => !profilePhotoIds.has(photo.id));
 }
 
 async function matchProfilePhotoId(

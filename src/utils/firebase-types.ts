@@ -9,6 +9,8 @@ export interface FirebasePhotographer {
   imagePath?: string;
   uniqueId: string;
   location?: string;
+  /** Canonical visibility flag. Older documents may still use `active`. */
+  isActive?: boolean;
   active?: boolean;
   about?: string;
   social?: {
@@ -32,6 +34,7 @@ export interface FirebasePhoto {
   year: number;
   image: string;
   featured: boolean;
+  isActive?: boolean;
   createdAt: number;
   storagePath?: string;
   width?: number;
@@ -88,6 +91,19 @@ export function mapPhotoToFirebase(photo: CustomPhoto): FirebasePhoto {
   };
 }
 
+export function photographerIsActive(
+  photographer: Pick<FirebasePhotographer, 'isActive' | 'active'> | undefined,
+): boolean {
+  if (!photographer) return false;
+  if (typeof photographer.isActive === 'boolean') return photographer.isActive;
+  if (typeof photographer.active === 'boolean') return photographer.active;
+  return true;
+}
+
+export function photoIsActive(photo: Pick<FirebasePhoto, 'isActive'> | undefined): boolean {
+  return photo?.isActive !== false;
+}
+
 export function mapFirebaseToPhotographer(firebasePhotographer: FirebasePhotographer): PhotographerUser {
   return {
     uniqueId: firebasePhotographer.uniqueId,
@@ -108,6 +124,7 @@ export function mapFirebaseToPhoto(firebasePhoto: FirebasePhoto): CustomPhoto {
     year: firebasePhoto.year,
     image: firebasePhoto.image,
     featured: firebasePhoto.featured,
+    isActive: firebasePhoto.isActive,
     createdAt: firebasePhoto.createdAt,
     storagePath: firebasePhoto.storagePath,
     source: firebasePhoto.source,

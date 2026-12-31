@@ -180,7 +180,8 @@ async function main() {
         image: img.url,
         imagePath: img.storagePath,
         location: data.location ?? null,
-        active: data.active ?? true,
+        isActive: data.isActive ?? data.active ?? true,
+        active: data.isActive ?? data.active ?? true,
         social: data.social ?? {},
         about: body,
       });
@@ -214,6 +215,7 @@ async function main() {
         category: data.category,
         year: data.year,
         featured: data.featured ?? false,
+        isActive: data.isActive ?? true,
         image: img.url,
         storagePath: img.storagePath,
         width: img.width,
